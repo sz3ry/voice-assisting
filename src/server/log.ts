@@ -1,12 +1,14 @@
 import { ProviderError } from "./providers/types";
 
-export function logError(error: unknown): void {
+/** Of our own data only a random id may be logged: names, texts, tokens and URLs may not. */
+export function logError(error: unknown, interviewId?: string): void {
+  const context = interviewId === undefined ? [] : [interviewId];
   if (!(error instanceof Error)) {
-    console.error("UnknownError");
+    console.error("UnknownError", ...context);
     return;
   }
   const details = error instanceof ProviderError ? [error.provider, error.code, error.status] : [];
-  console.error(error.name, ...details, stackFrames(error));
+  console.error(error.name, ...details, ...context, stackFrames(error));
 }
 
 // Error messages may carry patient text, so only the frames after the message are logged.

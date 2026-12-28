@@ -41,11 +41,13 @@ export async function deletePatient(db: Database, audioDir: string, id: string):
       try {
         await removeInterviewAudio(audioDir, interview.id);
       } catch (error) {
-        logError(error);
+        // The database no longer knows the id, and whoever removes the folder by hand needs it.
+        logError(error, interview.id);
       }
     }),
   );
   // Without this the deleted data stays readable in the WAL file.
-  db.run("PRAGMA wal_checkpoint(TRUNCATE)");
+  const checkpoint = db.query<{ busy: number }, []>("PRAGMA wal_checkpoint(TRUNCATE)").get();
+  if (checkpoint?.busy) console.error("WalCheckpointBusy");
   return true;
 }

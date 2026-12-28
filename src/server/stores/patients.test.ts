@@ -176,6 +176,7 @@ test.skipIf(process.getuid?.() === 0)("logs a folder that cannot be removed and 
     expect(await deletePatient(db, audioDir, patient.id)).toBe(true);
     expect(listPatients(db, BASE_URL)).toEqual([]);
     expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError.mock.calls[0]).toContain("stuck");
     expect(consoleError.mock.calls.flat().join(" ")).not.toContain(folder);
   } finally {
     chmodSync(audioDir, 0o700);
@@ -195,4 +196,26 @@ test("erases the deleted name from the database and WAL files", async () => {
   await deletePatient(db, audioDir, patient.id);
 
   expect(await onDisk()).toBe(false);
+});
+
+test("logs that a reader kept the WAL file from being emptied", async () => {
+  const consoleError = spyOn(console, "error").mockImplementation(() => {});
+  const patient = add("Jan", "Kowalski");
+  const reader = openDatabase(join(folder, "app.sqlite"));
+  // The checkpoint would otherwise wait 5 s for the reader.
+  db.run("PRAGMA busy_timeout = 0");
+
+  try {
+    reader.run("BEGIN");
+    reader.query("SELECT id FROM patients").all();
+    expect(await deletePatient(db, audioDir, patient.id)).toBe(true);
+    expect(consoleError.mock.calls).toEqual([["WalCheckpointBusy"]]);
+
+    reader.run("COMMIT");
+    await deletePatient(db, audioDir, add("Anna", "Nowak").id);
+    expect(consoleError).toHaveBeenCalledTimes(1);
+  } finally {
+    reader.close();
+    consoleError.mockRestore();
+  }
 });

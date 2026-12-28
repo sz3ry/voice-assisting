@@ -25,6 +25,11 @@ test("adds the provider details of a ProviderError", () => {
   expect(consoleError.mock.calls[0]!.slice(0, 4)).toEqual(["ProviderError", "groq", "rate_limited", 429]);
 });
 
+test("adds the interview id when there is one", () => {
+  logError(new Error("SECRET"), "interview-id");
+  expect(consoleError.mock.calls[0]!.slice(0, 2)).toEqual(["Error", "interview-id"]);
+});
+
 test("does not log a thrown value that is not an Error", () => {
   logError("SECRET");
   expect(consoleError.mock.calls).toEqual([["UnknownError"]]);
