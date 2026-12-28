@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { InterviewSummary, Patient } from "../../shared/contract";
+import type { InterviewStatus, InterviewSummary, Patient } from "../../shared/contract";
 
 const warsawTime = new Intl.DateTimeFormat("pl-PL", {
   timeZone: "Europe/Warsaw",
@@ -31,22 +31,27 @@ function useStatusLabel() {
     t(`interview.status.${interview.status}`, { done: interview.audioCount, total: interview.questionCount });
 }
 
-/** The newest interview of a patient with what can be done with it, and the earlier ones. */
+const ACTIVE: readonly InterviewStatus[] = ["preparing", "ready", "in_progress"];
+const OVER: readonly InterviewStatus[] = ["completed", "expired", "cancelled"];
+
+/** The active interview of a patient, or else the newest, with what can be done with it, and the other ones. */
 export function InterviewPanel({ patient }: { patient: Patient }) {
   const { t } = useTranslation();
   const statusLabel = useStatusLabel();
-  const [newest, ...earlier] = patient.interviews;
-  const over = !newest || ["completed", "expired", "cancelled"].includes(newest.status);
+  const { interviews } = patient;
+  const current = interviews.find(({ status }) => ACTIVE.includes(status)) ?? interviews[0];
+  const earlier = interviews.filter((interview) => interview !== current);
+  const over = !current || OVER.includes(current.status);
 
   return (
     <div className="flex flex-col gap-3">
       <Badge
-        variant={newest?.status === "preparation_failed" ? "destructive" : "secondary"}
+        variant={current?.status === "preparation_failed" ? "destructive" : "secondary"}
         className="max-w-full text-sm whitespace-normal"
       >
-        {newest ? statusLabel(newest) : t("interview.status.none")}
+        {current ? statusLabel(current) : t("interview.status.none")}
       </Badge>
-      {newest && !over && <ActiveInterview key={newest.id} patient={patient} interview={newest} />}
+      {current && !over && <OpenInterview key={current.id} patient={patient} interview={current} />}
       {over && (
         <Button asChild>
           <Link to={`/patients/${patient.id}/interviews/new`}>
@@ -73,7 +78,7 @@ export function InterviewPanel({ patient }: { patient: Patient }) {
   );
 }
 
-function ActiveInterview({ patient, interview }: { patient: Patient; interview: InterviewSummary }) {
+function OpenInterview({ patient, interview }: { patient: Patient; interview: InterviewSummary }) {
   const { t } = useTranslation();
   const cancel = useCancelInterview();
   const retry = useRetryAudio();
@@ -97,7 +102,11 @@ function ActiveInterview({ patient, interview }: { patient: Patient; interview: 
             if (retrying.current) return;
             retrying.current = true;
             cancel.reset();
-            retry.mutate(interview.id, { onSettled: () => (retrying.current = false) });
+            // Not `mutate` with callbacks: they are dropped when a cancel resets the mutation meanwhile.
+            const done = () => {
+              retrying.current = false;
+            };
+            retry.mutateAsync(interview.id).then(done, done);
           }}
         >
           <RotateCcw aria-hidden="true" />

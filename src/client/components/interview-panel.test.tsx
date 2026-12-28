@@ -1,12 +1,17 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, mock, test } from "bun:test";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { InterviewStatus, InterviewSummary, Patient } from "../../shared/contract";
 import { apiError, fakeApi, json, renderApp } from "../test-app";
+
+const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 
 afterEach(() => {
   cleanup();
   mock.restore();
+  // Without a descriptor of its own the object goes back to the one of its prototype.
+  if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+  else delete (navigator as { clipboard?: unknown }).clipboard;
 });
 
 const link = "http://localhost:3000/i/secret-token";
@@ -93,9 +98,9 @@ test("copies the exact link and says so", async () => {
 test.each([
   ["refuses", { writeText: () => Promise.reject(new Error("NotAllowedError")) }],
   ["is missing", undefined],
-])("shows the link selected when the clipboard %s", async (_case, clipboard) => {
+])("shows the link selected when the clipboard %s", async (_case, broken) => {
   const { user } = await openList(interview("ready"));
-  Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: broken });
 
   await user.click(screen.getByRole("button", { name: "Kopiuj link" }));
 
@@ -170,18 +175,94 @@ test("has no section of earlier interviews for the first one", async () => {
   expect(screen.queryByText("Wcześniejsze wywiady")).toBeNull();
 });
 
+test.each<InterviewStatus>(["preparing", "ready", "in_progress"])(
+  "shows an older %s interview before a newer one that is over",
+  async (status) => {
+    await openList(
+      interview("preparation_failed", { id: "i2", profileName: "Stomatolog", createdAt: "2026-12-28T11:00:00.000Z" }),
+      interview(status),
+      interview("expired", { id: "i0", profileName: "Kardiolog", createdAt: "2026-12-01T10:00:00.000Z" }),
+    );
+
+    expect(document.querySelector('[data-slot="badge"]')!.textContent).toBe(
+      { preparing: "Przygotowuję głos: 3 z 7", ready: "Link gotowy", in_progress: "W trakcie" }[status as "ready"],
+    );
+    expect(actions()).toContain("Anuluj wywiad");
+    const earlier = screen.getByText("Wcześniejsze wywiady").closest("details")!;
+    expect([...earlier.querySelectorAll("li")].map((item) => item.textContent)).toEqual([
+      "28.12.2026 · Stomatolog · Nie udało się przygotować głosu",
+      "1.12.2026 · Kardiolog · Link wygasł",
+    ]);
+  },
+);
+
+test("sends one retry for two quick taps", async () => {
+  const pending = Promise.withResolvers<Response>();
+  const calls = fakeApi(({ method }) =>
+    method === "GET" ? json({ patients: [patient(interview("preparation_failed"))] }) : pending.promise,
+  );
+  renderApp("/patients");
+
+  const button = await screen.findByRole("button", { name: "Spróbuj ponownie" });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await waitFor(() => expect(button).toHaveProperty("disabled", true));
+
+  expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+  pending.resolve(json(interview("preparing")));
+  await waitFor(() => expect(button).toHaveProperty("disabled", false));
+});
+
+test("can retry again after a cancel overlapped with a retry", async () => {
+  const pending = Promise.withResolvers<Response>();
+  const calls = fakeApi(({ method, path }) => {
+    if (method === "GET") return json({ patients: [patient(interview("preparation_failed"))] });
+    return path.endsWith("/cancel") ? apiError("surprise", 500) : pending.promise.then((answer) => answer.clone());
+  });
+  const user = renderApp("/patients");
+  const retries = () => calls.filter((call) => call.path.endsWith("/retry-audio"));
+
+  await user.click(await screen.findByRole("button", { name: "Spróbuj ponownie" }));
+  await user.click(screen.getByRole("button", { name: "Anuluj wywiad" }));
+  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Anuluj wywiad" }));
+  await screen.findByRole("alert");
+  await act(async () => pending.resolve(apiError("surprise", 500)));
+  expect(retries()).toHaveLength(1);
+
+  await user.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+
+  expect(retries()).toHaveLength(2);
+});
+
+/** Holds back the 2 s timers, so that a test decides when they fire. */
+function holdPolling() {
+  const { setInterval: start, clearInterval: stop } = globalThis;
+  const held = new Map<unknown, () => void>();
+  spyOn(globalThis, "setInterval").mockImplementation(((callback: () => void, ms?: number) => {
+    if (ms !== 2000) return start(callback, ms);
+    const id = {};
+    held.set(id, callback);
+    return id;
+  }) as unknown as typeof setInterval);
+  spyOn(globalThis, "clearInterval").mockImplementation(((id: never) => {
+    if (!held.delete(id)) stop(id);
+  }) as typeof clearInterval);
+  return held;
+}
+
 test("refetches every 2 s only while some interview is preparing", async () => {
+  const timers = holdPolling();
   let current = interview("preparing");
   const calls = fakeApi(() => json({ patients: [patient(current)] }));
   renderApp("/patients");
   await screen.findByText("Przygotowuję głos: 3 z 7");
-
-  await Bun.sleep(1500);
   expect(calls).toHaveLength(1);
-  current = interview("ready");
-  await screen.findByText("Link gotowy", undefined, { timeout: 1500 });
-  expect(calls).toHaveLength(2);
+  expect(timers.size).toBe(1);
 
-  await Bun.sleep(2500);
+  current = interview("ready");
+  for (const tick of [...timers.values()]) tick();
+
+  await screen.findByText("Link gotowy");
   expect(calls).toHaveLength(2);
-}, 10_000);
+  expect(timers.size).toBe(0);
+});
