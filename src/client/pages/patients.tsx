@@ -5,6 +5,7 @@ import { errorMessage, useDeletePatient, usePatients } from "@/api";
 import { AppShell } from "@/components/app-shell";
 import { ConfirmButton } from "@/components/confirm-button";
 import { EmptyState, PendingState } from "@/components/empty-state";
+import { InterviewPanel } from "@/components/interview-panel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { Patient } from "../../shared/contract";
@@ -49,7 +50,7 @@ function PatientItem({ patient }: { patient: Patient }) {
 
   return (
     <li>
-      <Card className="gap-2 py-3">
+      <Card className="gap-3 py-3">
         <CardContent className="flex items-center gap-2 pr-2 pl-4">
           <div className="min-w-0 flex-1">
             <p className="font-medium wrap-anywhere">{name}</p>
@@ -64,7 +65,7 @@ function PatientItem({ patient }: { patient: Patient }) {
             <Button
               variant="ghost"
               size="icon"
-              className="text-destructive hover:text-destructive"
+              className="self-start text-muted-foreground hover:text-destructive"
               aria-label={t("patients.delete", { name })}
               disabled={remove.isPending}
             >
@@ -77,6 +78,9 @@ function PatientItem({ patient }: { patient: Patient }) {
             {errorMessage(remove.error)}
           </p>
         )}
+        <CardContent className="px-4">
+          <InterviewPanel patient={patient} />
+        </CardContent>
       </Card>
     </li>
   );

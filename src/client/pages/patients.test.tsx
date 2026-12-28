@@ -47,8 +47,8 @@ test("lists patients with their birth date", async () => {
   renderApp("/patients");
 
   await screen.findByText("Anna Nowak");
-  const items = screen.getAllByRole("listitem");
-  expect(items.map((item) => item.textContent).filter((text) => text?.includes("Nowak"))).toEqual([
+  const items = screen.getAllByRole("listitem").filter((item) => item.textContent?.includes("Nowak"));
+  expect(items.map((item) => item.querySelector("p")!.parentElement!.textContent).slice(0, 2)).toEqual([
     "Anna Nowak7.03.1980",
     "Jan Nowak",
   ]);

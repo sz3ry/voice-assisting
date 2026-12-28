@@ -24,10 +24,25 @@ bun start   # production mode
 
 The health check is at `GET /api/health`.
 
+## Operator flow
+
+1. Add a patient under `Pacjenci`.
+2. On the patient's card tap `Utwórz link`, choose a question profile and adjust the questions.
+   The changes apply to this interview only; profiles are edited under `Profile`.
+3. The server prepares the voice for every question. When the card says `Link gotowy`, tap
+   `Kopiuj link` and send the link to the patient. It works for 7 days.
+4. `Anuluj wywiad` turns the link off. A failed preparation can be retried.
+
+Creating an interview calls ElevenLabs for every question and uses paid API credit. A retry pays
+only for the audio that is still missing.
+
+The page behind the link does not exist yet. `PUBLIC_BASE_URL` sets the address the link starts with.
+Browsers allow copying only on `https` or `localhost`; elsewhere the link is shown to copy by hand.
+
 ## Checks
 
 ```bash
-bun test
+bun run test
 bun check
 ```
 

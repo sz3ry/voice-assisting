@@ -1,5 +1,12 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Patient, PatientInput, Profile, ProfileInput } from "../shared/contract";
+import type {
+  InterviewInput,
+  InterviewSummary,
+  Patient,
+  PatientInput,
+  Profile,
+  ProfileInput,
+} from "../shared/contract";
 import { t } from "./i18n";
 
 export class ApiRequestError extends Error {
@@ -67,10 +74,17 @@ export function createQueryClient(): QueryClient {
 const patientsKey = ["patients"];
 const profilesKey = ["profiles"];
 
+const PREPARING_REFETCH_MS = 2000;
+
 export function usePatients() {
   return useQuery({
     queryKey: patientsKey,
     queryFn: async () => (await apiRequest<{ patients: Patient[] }>("/api/patients")).patients,
+    // Only the preparation of the voice moves on its own.
+    refetchInterval: ({ state }) =>
+      state.data?.some((patient) => patient.interviews.some((interview) => interview.status === "preparing"))
+        ? PREPARING_REFETCH_MS
+        : false,
   });
 }
 
@@ -123,4 +137,30 @@ export function useDeleteProfile() {
     mutationFn: (id: string) => apiRequest<void>(`/api/profiles/${id}`, { method: "DELETE" }),
     onSettled: () => client.invalidateQueries({ queryKey: profilesKey }),
   });
+}
+
+export function useCreateInterview() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ patientId, input }: { patientId: string; input: InterviewInput }) =>
+      apiRequest<InterviewSummary>(`/api/patients/${patientId}/interviews`, { method: "POST", body: input }),
+    // Also after a failure: an interview may exist that the list does not show yet.
+    onSettled: () => client.invalidateQueries({ queryKey: patientsKey }),
+  });
+}
+
+function useInterviewAction(action: "cancel" | "retry-audio") {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiRequest<InterviewSummary>(`/api/interviews/${id}/${action}`, { method: "POST" }),
+    onSettled: () => client.invalidateQueries({ queryKey: patientsKey }),
+  });
+}
+
+export function useCancelInterview() {
+  return useInterviewAction("cancel");
+}
+
+export function useRetryAudio() {
+  return useInterviewAction("retry-audio");
 }

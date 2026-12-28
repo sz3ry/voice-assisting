@@ -60,7 +60,7 @@
     "cross_site_request": "Serwer zablokował żądanie z innej strony. Otwórz aplikację pod jej właściwym adresem.",
     "not_found": "Nie znaleziono. Być może ta pozycja została już usunięta.",
     "profile_name_taken": "Profil o tej nazwie już istnieje",
-    "active_interview_exists": "Dla tego pacjenta istnieje już aktywny wywiad.",
+    "active_interview_exists": "Ten pacjent ma już aktywny wywiad",
     "invalid_interview_status": "Stan wywiadu nie pozwala teraz na tę operację.",
     "payload_too_large": "Danych jest zbyt dużo. Skróć treści i spróbuj ponownie."
   },
@@ -89,5 +89,41 @@
     "save": "Zapisz profil",
     "notFound": "Nie ma takiego profilu",
     "back": "Wróć do profili"
+  },
+  "interview": {
+    "status": {
+      "none": "Brak wywiadu",
+      "preparing": "Przygotowuję głos: {{done}} z {{total}}",
+      "ready": "Link gotowy",
+      "in_progress": "W trakcie",
+      "preparation_failed": "Nie udało się przygotować głosu",
+      "completed": "Ukończony",
+      "expired": "Link wygasł",
+      "cancelled": "Anulowany"
+    },
+    "validUntil": "Ważny do {{date}}",
+    "create": "Utwórz link",
+    "copy": "Kopiuj link",
+    "copied": "Skopiowano link",
+    "link": "Link do wywiadu",
+    "copyByHand": "Nie udało się skopiować. Skopiuj zaznaczony link ręcznie.",
+    "retry": "Spróbuj ponownie",
+    "cancel": "Anuluj wywiad",
+    "cancelTitle": "Anulować wywiad pacjenta {{name}}?",
+    "cancelDescription": "Link do wywiadu przestanie działać.",
+    "keep": "Wróć",
+    "earlier": "Wcześniejsze wywiady"
+  },
+  "newInterview": {
+    "title": "Nowy wywiad",
+    "patient": "Pacjent: {{name}}",
+    "profile": "Profil pytań",
+    "chooseProfile": "Wybierz profil",
+    "noProfiles": "Nie ma jeszcze profili. Dodaj profil, żeby utworzyć wywiad.",
+    "patientNotFound": "Nie ma takiego pacjenta",
+    "back": "Wróć do pacjentów",
+    "switchTitle": "Zmienić profil?",
+    "switchDescription": "Zmiany w pytaniach zostaną utracone.",
+    "switchConfirm": "Zmień profil"
   }
 }

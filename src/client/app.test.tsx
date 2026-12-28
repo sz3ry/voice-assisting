@@ -29,6 +29,7 @@ function currentLinks(html: string): string[] {
 test.each([
   ["/patients", "Pacjenci"],
   ["/patients/new", "Nowy pacjent"],
+  ["/patients/some-id/interviews/new", "Nowy wywiad"],
   ["/profiles", "Profile pytań"],
   ["/profiles/new", "Nowy profil"],
   ["/profiles/some-id", "Edycja profilu"],
