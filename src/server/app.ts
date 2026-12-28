@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { ApiError, limitBody, sameSiteGuard } from "./http";
+import { ApiError, limitBody, noStore, sameSiteGuard } from "./http";
 import { logError } from "./log";
 import type { SpeechSynthesizer } from "./providers/types";
 import { interviewRoutes } from "./routes/interviews";
@@ -25,7 +25,7 @@ const HTTP_EXCEPTION_CODES: Partial<Record<number, string>> = {
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
 
-  app.use("/api/*", sameSiteGuard, limitBody);
+  app.use("/api/*", noStore, sameSiteGuard(deps.publicBaseUrl), limitBody);
 
   app.get("/api/health", (c) => {
     try {

@@ -13,7 +13,7 @@ let app: ReturnType<typeof createApp>;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  app = createApp({ db, synthesizer, publicBaseUrl: "http://localhost:3000", audioDir: "unused-audio" });
+  app = createApp({ db, synthesizer, publicBaseUrl: "https://intake.example", audioDir: "unused-audio" });
   const schema = z.object({ text: z.string() });
   app.on(["GET", "POST", "PUT", "DELETE"], "/api/echo", async (c) => {
     if (c.req.method !== "POST") return c.json({ text: "" });
@@ -93,4 +93,31 @@ test.each(["POST", "DELETE"].flatMap((method) => [[method, "same-origin"], [meth
 test.each(["cross-site", "same-site"])("lets a GET from a %s page through", async (site) => {
   const response = await app.request("/api/echo", { headers: { "Sec-Fetch-Site": site } });
   expect(response.status).toBe(200);
+});
+
+// Browsers without Sec-Fetch-Site still send Origin with a changing request.
+test.each([
+  ["http://localhost:3000", "localhost:3000", 200],
+  // A tunnel ends TLS, so the schemes may differ.
+  ["https://tunnel.example", "tunnel.example", 200],
+  ["https://intake.example", "localhost:3000", 200],
+  ["http://localhost:4000", "localhost:3000", 403],
+  ["https://evil.example", "localhost:3000", 403],
+  ["https://intake.example.evil.example", "localhost:3000", 403],
+  ["null", "localhost:3000", 403],
+  ["nonsense", "localhost:3000", 403],
+] as const)("answers a change from the origin %s to the host %s with %i", async (origin, host, status) => {
+  for (const method of ["POST", "DELETE"]) {
+    const headers = { Origin: origin, Host: host };
+    const response = await app.request("/api/echo", { method, body: '{"text":"ok"}', headers });
+    expect(response.status).toBe(status);
+    if (status === 403) expect(await response.json()).toEqual({ error: { code: "cross_site_request" } });
+  }
+});
+
+test("reads for a foreign origin and trusts Sec-Fetch-Site over Origin", async () => {
+  const headers = { Origin: "https://evil.example", Host: "localhost:3000" };
+  expect((await app.request("/api/echo", { headers })).status).toBe(200);
+  const sameOrigin = { ...headers, "Sec-Fetch-Site": "same-origin" };
+  expect((await app.request("/api/echo", { method: "DELETE", headers: sameOrigin })).status).toBe(200);
 });

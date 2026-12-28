@@ -132,4 +132,29 @@ describe("createApp", () => {
     expect(consoleError).toHaveBeenCalledTimes(1);
     expect(consoleError.mock.calls.flat().join(" ")).not.toContain("SECRET");
   });
+
+  test.each([
+    ["GET", "/api/patients", 200],
+    ["GET", "/api", 404],
+    ["GET", "/api/missing", 404],
+    ["GET", "/api/boom", 500],
+    ["DELETE", "/api/patients/missing", 404],
+    ["POST", "/api/patients", 400],
+    ["POST", "/api/patients", 403, { "Sec-Fetch-Site": "cross-site" }],
+    ["POST", "/api/patients", 413, { "content-length": String(1024 * 1024) }],
+  ] as [string, string, number, Record<string, string>?][])(
+    "forbids caching the answer to %s %s (%i)",
+    async (method, path, status, headers = {}) => {
+      consoleError = spyOn(console, "error").mockImplementation(() => {});
+      const app = createApp(deps());
+      app.get("/api/boom", () => {
+        throw new Error();
+      });
+
+      const response = await app.request(path, { method, headers, body: method === "POST" ? "{" : undefined });
+
+      expect(response.status).toBe(status);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    },
+  );
 });

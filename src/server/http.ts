@@ -16,15 +16,35 @@ export class ApiError extends Error {
   }
 }
 
-// There is no login, so another website must not change data through the operator's browser.
-export const sameSiteGuard = createMiddleware(async (c, next) => {
-  const site = c.req.header("Sec-Fetch-Site");
-  const reads = c.req.method === "GET" || c.req.method === "HEAD" || c.req.method === "OPTIONS";
-  if (!reads && (site === "cross-site" || site === "same-site")) {
-    throw new ApiError(403, "cross_site_request");
-  }
+// The answers hold patient data and links, so no browser or proxy may keep them.
+export const noStore = createMiddleware(async (c, next) => {
   await next();
+  c.header("Cache-Control", "no-store");
 });
+
+// There is no login, so another website must not change data through the operator's browser.
+export function sameSiteGuard(publicBaseUrl: string) {
+  const publicHost = new URL(publicBaseUrl).host;
+
+  return createMiddleware(async (c, next) => {
+    const reads = c.req.method === "GET" || c.req.method === "HEAD" || c.req.method === "OPTIONS";
+    if (!reads && !isOwnPage(c, publicHost)) throw new ApiError(403, "cross_site_request");
+    await next();
+  });
+}
+
+function isOwnPage(c: Context, publicHost: string): boolean {
+  const site = c.req.header("Sec-Fetch-Site");
+  if (site !== undefined) return site !== "cross-site" && site !== "same-site";
+
+  // Older browsers send only Origin; other clients send neither.
+  const origin = c.req.header("Origin");
+  if (origin === undefined) return true;
+  if (!URL.canParse(origin)) return false;
+  // Only the hosts are compared: behind a tunnel that ends TLS the schemes differ.
+  const { host } = new URL(origin);
+  return host !== "" && (host === c.req.header("Host")?.toLowerCase() || host === publicHost);
+}
 
 export const limitBody = bodyLimit({
   maxSize: MAX_BODY_BYTES,
