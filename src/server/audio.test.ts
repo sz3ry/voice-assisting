@@ -3,7 +3,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { prepareAudio } from "./audio";
+import { createLimiter, prepareAudio } from "./audio";
 import { openDatabase } from "./db/database";
 import { ProviderError } from "./providers/types";
 import { cancelInterview, createInterview, restartPreparation } from "./stores/interviews";
@@ -40,7 +40,7 @@ function add(count: number) {
 }
 
 function prepare(id: string, dir = audioDir) {
-  return prepareAudio({ db, synthesizer: fake.synthesizer, audioDir: dir }, id);
+  return prepareAudio({ db, synthesizer: fake.synthesizer, audioDir: dir, limitSynthesis: createLimiter(2) }, id);
 }
 
 function status(id: string) {
@@ -214,7 +214,10 @@ test("resolves even when the database is gone", async () => {
   const closed = openDatabase(":memory:");
   closed.close();
 
-  await prepareAudio({ db: closed, synthesizer: fake.synthesizer, audioDir }, id);
+  await prepareAudio(
+    { db: closed, synthesizer: fake.synthesizer, audioDir, limitSynthesis: createLimiter(2) },
+    id,
+  );
 
   expect(consoleError).toHaveBeenCalled();
 });

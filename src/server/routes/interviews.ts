@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { type InterviewInput, LIMITS } from "../../shared/contract";
 import type { AppDeps } from "../app";
-import { prepareAudio } from "../audio";
+import { createLimiter, PARALLEL_SYNTHESES, prepareAudio } from "../audio";
 import { readJson } from "../http";
 import {
   cancelInterview,
@@ -21,6 +21,7 @@ const interviewSchema: z.ZodType<InterviewInput> = z.object({
 export function interviewRoutes(deps: AppDeps): Hono {
   const { db, publicBaseUrl, now = () => new Date() } = deps;
   const routes = new Hono();
+  const audioDeps = { ...deps, limitSynthesis: createLimiter(PARALLEL_SYNTHESES) };
   const summary = (id: string) => getInterview(db, publicBaseUrl, id);
 
   routes.post("/patients/:id/interviews", async (c) => {
@@ -28,7 +29,7 @@ export function interviewRoutes(deps: AppDeps): Hono {
     const current = now();
     expireOverdue(db, current);
     const id = createInterview(db, c.req.param("id"), input, current);
-    void prepareAudio(deps, id);
+    void prepareAudio(audioDeps, id);
     return c.json(summary(id), 201);
   });
 
@@ -48,7 +49,7 @@ export function interviewRoutes(deps: AppDeps): Hono {
     expireOverdue(db, now());
     const id = c.req.param("id");
     restartPreparation(db, id);
-    void prepareAudio(deps, id);
+    void prepareAudio(audioDeps, id);
     return c.json(summary(id), 202);
   });
 

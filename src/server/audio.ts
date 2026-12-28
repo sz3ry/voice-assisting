@@ -4,18 +4,40 @@ import { join } from "node:path";
 import { logError } from "./log";
 import type { SpeechSynthesizer } from "./providers/types";
 
-const PARALLEL_SYNTHESES = 2;
+export const PARALLEL_SYNTHESES = 2;
 
-type AudioDeps = { db: Database; synthesizer: SpeechSynthesizer; audioDir: string };
+/** Runs a task when there is a free slot, in the order of asking. */
+export type Limiter = <T>(task: () => Promise<T>) => Promise<T>;
+
+/** `limitSynthesis` is shared by all jobs of a server, because the provider limits parallel calls per account. */
+export type AudioDeps = { db: Database; synthesizer: SpeechSynthesizer; audioDir: string; limitSynthesis: Limiter };
 
 type Question = { id: string; text: string };
+
+export function createLimiter(slots: number): Limiter {
+  let free = slots;
+  const waiting: (() => void)[] = [];
+
+  return async (task) => {
+    if (free > 0) free -= 1;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await task();
+    } finally {
+      // The slot goes straight to the next in line.
+      const next = waiting.shift();
+      if (next) next();
+      else free += 1;
+    }
+  };
+}
 
 /**
  * Makes the missing question audio of a `preparing` interview and then marks it `ready` or `preparation_failed`.
  * Never rejects: nothing awaits it.
  */
 export async function prepareAudio(deps: AudioDeps, interviewId: string): Promise<void> {
-  const { db } = deps;
+  const { db, synthesizer, limitSynthesis } = deps;
   try {
     const missing = db
       .query<Question, [string]>(
@@ -23,6 +45,18 @@ export async function prepareAudio(deps: AudioDeps, interviewId: string): Promis
       )
       .all(interviewId);
     let failed = false;
+
+    // The wait for a slot can be long, so everything is checked again before the paid call.
+    async function synthesize(text: string) {
+      if (failed || !isPreparing(db, interviewId)) return null;
+      try {
+        return await synthesizer.synthesize(text);
+      } catch (error) {
+        // Set before the slot is free: it may go to the other worker of this job.
+        failed = true;
+        throw error;
+      }
+    }
 
     // A worker never rejects, so the status changes only after every running synthesis has ended.
     // Otherwise a retry could overlap this job and pay for the same audio twice.
@@ -32,11 +66,13 @@ export async function prepareAudio(deps: AudioDeps, interviewId: string): Promis
         while (!failed && isPreparing(db, interviewId)) {
           const question = missing.shift();
           if (!question) return;
-          await makeAudio(deps, interviewId, question);
+          const audio = await limitSynthesis(() => synthesize(question.text));
+          if (!audio) return;
+          await storeAudio(deps, interviewId, question.id, audio);
         }
       } catch (error) {
         failed = true;
-        logError(error);
+        logError(error, interviewId);
       }
     }
     await Promise.all(Array.from({ length: PARALLEL_SYNTHESES }, work));
@@ -54,7 +90,7 @@ export async function prepareAudio(deps: AudioDeps, interviewId: string): Promis
       );
     }
   } catch (error) {
-    logError(error);
+    logError(error, interviewId);
   }
 }
 
@@ -66,13 +102,12 @@ function isPreparing(db: Database, interviewId: string): boolean {
   return db.query("SELECT 1 FROM interviews WHERE id = ? AND status = 'preparing'").get(interviewId) !== null;
 }
 
-async function makeAudio({ db, synthesizer, audioDir }: AudioDeps, interviewId: string, question: Question) {
-  const audio = await synthesizer.synthesize(question.text);
+async function storeAudio({ db, audioDir }: AudioDeps, interviewId: string, questionId: string, audio: Uint8Array) {
   // The patient may be deleted during any of the awaits, together with the questions.
-  const deleted = () => db.query("SELECT 1 FROM interview_questions WHERE id = ?").get(question.id) === null;
+  const deleted = () => db.query("SELECT 1 FROM interview_questions WHERE id = ?").get(questionId) === null;
   if (deleted()) return;
 
-  const path = `${interviewId}/${question.id}.mp3`;
+  const path = `${interviewId}/${questionId}.mp3`;
   try {
     await mkdir(join(audioDir, interviewId), { recursive: true, mode: 0o700 });
     await Bun.write(join(audioDir, path), audio);
@@ -80,5 +115,5 @@ async function makeAudio({ db, synthesizer, audioDir }: AudioDeps, interviewId: 
     // Writing can bring back a folder that the deletion has just removed.
     if (deleted()) await removeInterviewAudio(audioDir, interviewId);
   }
-  db.run("UPDATE interview_questions SET audio_path = ? WHERE id = ?", [path, question.id]);
+  db.run("UPDATE interview_questions SET audio_path = ? WHERE id = ?", [path, questionId]);
 }

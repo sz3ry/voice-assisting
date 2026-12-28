@@ -276,3 +276,92 @@ test("refuses a retry while another interview is active", async () => {
   expect(await read(id)).toMatchObject({ status: "preparation_failed" });
   expect(fake.calls).toHaveLength(2);
 });
+
+/** Creates an interview with `count` questions for a new patient. */
+async function addFor(count: number) {
+  const questions = Array.from({ length: count }, (_, index) => ({ text: `Q${index + 1}`, alwaysAsk: false }));
+  const response = await create({ ...valid, questions }, await addPatient());
+  expect(response.status).toBe(201);
+  return ((await response.json()) as InterviewSummary).id;
+}
+
+function status(id: string) {
+  return db.query<{ status: string }, [string]>("SELECT status FROM interviews WHERE id = ?").get(id)?.status;
+}
+
+/** Lets every job run as far as it can without another synthesis result. */
+const settle = () => Bun.sleep(20);
+
+test("runs at most two syntheses at a time for the whole server", async () => {
+  const ids = [await addFor(3), await addFor(3), await addFor(3)];
+
+  for (let index = 0; index < 9; index++) {
+    await until(() => fake.calls.length > index);
+    fake.calls[index]!.resolve();
+  }
+  await until(() => ids.every((id) => status(id) === "ready"));
+
+  expect(fake.maxRunning()).toBe(2);
+  expect(fake.calls).toHaveLength(9);
+});
+
+test("makes no call for an interview cancelled while it waits for a slot", async () => {
+  const first = await addFor(2);
+  const waiting = await addFor(2);
+  expect((await post(`/api/interviews/${waiting}/cancel`)).status).toBe(200);
+
+  fake.calls[0]!.resolve();
+  fake.calls[1]!.resolve();
+  await until(() => status(first) === "ready");
+  await settle();
+
+  expect(fake.calls).toHaveLength(2);
+  expect(status(waiting)).toBe("cancelled");
+});
+
+test("makes no further call when one synthesis fails while another waits for a slot", async () => {
+  const consoleError = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await addFor(1);
+    const failing = await addFor(2);
+    await settle();
+    expect(fake.calls).toHaveLength(2);
+
+    fake.calls[1]!.reject(new Error("failed"));
+    await until(() => status(failing) === "preparation_failed");
+    await settle();
+
+    expect(fake.calls).toHaveLength(2);
+  } finally {
+    consoleError.mockRestore();
+  }
+});
+
+test("frees the slots after failed syntheses", async () => {
+  const consoleError = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const failing = await addFor(2);
+    fake.calls[0]!.reject(new Error("failed"));
+    fake.calls[1]!.reject(new Error("failed"));
+    await until(() => status(failing) === "preparation_failed");
+
+    await addFor(3);
+    await settle();
+
+    expect(fake.calls).toHaveLength(4);
+  } finally {
+    consoleError.mockRestore();
+  }
+});
+
+test("stays expired when the audio arrives after the expiry", async () => {
+  const { id } = await add();
+  now = new Date("2027-01-04T10:00:00.000Z");
+  expect(await read(id)).toMatchObject({ status: "expired" });
+
+  fake.calls[0]!.resolve();
+  await until(() => db.query("SELECT 1 FROM interview_questions WHERE audio_path IS NOT NULL").get() !== null);
+  await settle();
+
+  expect(status(id)).toBe("expired");
+});
