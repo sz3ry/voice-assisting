@@ -1,10 +1,10 @@
 import { z } from "zod";
-import type { Config } from "../config.ts";
-import { providerRequest } from "./request.ts";
-import type { FetchLike, SpeechSynthesizer, SpeechTranscriber } from "./types.ts";
+import type { Config } from "../config";
+import { providerRequest } from "./request";
+import type { FetchLike, SpeechSynthesizer, SpeechTranscriber } from "./types";
 
-const SYNTHESIS_TIMEOUT_MS = 30_000;
-const TRANSCRIPTION_TIMEOUT_MS = 60_000;
+export const SYNTHESIS_TIMEOUT_MS = 30_000;
+export const TRANSCRIPTION_TIMEOUT_MS = 60_000;
 const LANGUAGE = "pl";
 
 const transcript = z.object({ text: z.string() });
