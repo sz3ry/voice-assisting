@@ -81,4 +81,27 @@ export const MIGRATIONS: readonly string[] = [
     updated_at TEXT NOT NULL
   ) STRICT;
   `,
+  `
+  INSERT INTO profiles (id, name, created_at, updated_at) VALUES
+    ('00000000-0000-4000-8000-000100000000', 'Stomatolog', '2026-12-28T00:00:00.000Z', '2026-12-28T00:00:00.000Z'),
+    ('00000000-0000-4000-8000-000200000000', 'Internista', '2026-12-28T00:00:00.000Z', '2026-12-28T00:00:00.000Z');
+
+  INSERT INTO profile_questions (id, profile_id, position, text, always_ask) VALUES
+    ('00000000-0000-4000-8000-000100000001', '00000000-0000-4000-8000-000100000000', 0, 'Proszę opowiedzieć, z jakim problemem zgłasza się Pani lub Pan do dentysty.', 0),
+    ('00000000-0000-4000-8000-000100000002', '00000000-0000-4000-8000-000100000000', 1, 'Od kiedy trwa ten problem i co go nasila, na przykład zimno, ciepło albo gryzienie?', 0),
+    ('00000000-0000-4000-8000-000100000003', '00000000-0000-4000-8000-000100000000', 2, 'Proszę wymienić alergie, zwłaszcza na leki, środki znieczulające i lateks. Jeśli nie ma żadnych, proszę to powiedzieć.', 1),
+    ('00000000-0000-4000-8000-000100000004', '00000000-0000-4000-8000-000100000000', 3, 'Jakie leki są przyjmowane na stałe? Proszę podać też leki rozrzedzające krew.', 1),
+    ('00000000-0000-4000-8000-000100000005', '00000000-0000-4000-8000-000100000000', 4, 'Jakie choroby przewlekłe zostały rozpoznane, na przykład choroby serca albo cukrzyca?', 1),
+    ('00000000-0000-4000-8000-000100000006', '00000000-0000-4000-8000-000100000000', 5, 'Czy po wcześniejszym leczeniu zębów lub znieczuleniu wystąpiły jakieś problemy?', 0),
+    ('00000000-0000-4000-8000-000100000007', '00000000-0000-4000-8000-000100000000', 6, 'Jeśli to pytanie Pani dotyczy: czy jest Pani w ciąży lub karmi piersią?', 1),
+    ('00000000-0000-4000-8000-000200000001', '00000000-0000-4000-8000-000200000000', 0, 'Proszę opowiedzieć, co jest powodem wizyty.', 0),
+    ('00000000-0000-4000-8000-000200000002', '00000000-0000-4000-8000-000200000000', 1, 'Od kiedy trwają objawy i jak się zmieniają?', 0),
+    ('00000000-0000-4000-8000-000200000003', '00000000-0000-4000-8000-000200000000', 2, 'Jakie inne objawy wystąpiły, na przykład gorączka, kaszel, duszność albo ból?', 0),
+    ('00000000-0000-4000-8000-000200000004', '00000000-0000-4000-8000-000200000000', 3, 'Jakie choroby przewlekłe zostały rozpoznane?', 1),
+    ('00000000-0000-4000-8000-000200000005', '00000000-0000-4000-8000-000200000000', 4, 'Jakie leki są przyjmowane i w jakich dawkach?', 1),
+    ('00000000-0000-4000-8000-000200000006', '00000000-0000-4000-8000-000200000000', 5, 'Proszę wymienić alergie, zwłaszcza na leki. Jeśli nie ma żadnych, proszę to powiedzieć.', 1),
+    ('00000000-0000-4000-8000-000200000007', '00000000-0000-4000-8000-000200000000', 6, 'Jakie operacje lub pobyty w szpitalu miały miejsce w przeszłości?', 0),
+    ('00000000-0000-4000-8000-000200000008', '00000000-0000-4000-8000-000200000000', 7, 'Jakie poważne choroby występują w najbliższej rodzinie?', 0),
+    ('00000000-0000-4000-8000-000200000009', '00000000-0000-4000-8000-000200000000', 8, 'Jak często pali Pani lub Pan papierosy i pije alkohol?', 0);
+  `,
 ];

@@ -4,6 +4,7 @@ import { HTTPException } from "hono/http-exception";
 import { ApiError, limitBody, sameSiteGuard } from "./http";
 import { logError } from "./log";
 import { patientRoutes } from "./routes/patients";
+import { profileRoutes } from "./routes/profiles";
 
 export type AppDeps = {
   db: Database;
@@ -34,6 +35,7 @@ export function createApp(deps: AppDeps): Hono {
   });
 
   app.route("/api/patients", patientRoutes(deps));
+  app.route("/api/profiles", profileRoutes(deps));
 
   app.notFound((c) => c.json({ error: { code: "not_found" } }, 404));
 

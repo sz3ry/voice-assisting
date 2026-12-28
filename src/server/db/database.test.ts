@@ -101,7 +101,7 @@ describe("database file", () => {
     db = openDatabase(path);
 
     expect(count("patients")).toBe(1);
-    expect(userVersion()).toBe(1);
+    expect(userVersion()).toBe(2);
   });
 
   test("refuses a newer database", () => {

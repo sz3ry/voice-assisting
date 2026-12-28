@@ -1,4 +1,4 @@
-export const LIMITS = { patientName: 80 } as const;
+export const LIMITS = { patientName: 80, profileName: 80, questionText: 500, questions: 40 } as const;
 
 export type InterviewStatus =
   | "preparing"
@@ -8,6 +8,8 @@ export type InterviewStatus =
   | "preparation_failed"
   | "expired"
   | "cancelled";
+
+export type QuestionInput = { text: string; alwaysAsk: boolean };
 
 export type PatientInput = { firstName: string; lastName: string; birthDate: string | null };
 
@@ -24,3 +26,8 @@ export type InterviewSummary = {
 
 /** `interviews` are ordered newest first. */
 export type Patient = PatientInput & { id: string; interviews: InterviewSummary[] };
+
+export type ProfileInput = { name: string; questions: QuestionInput[] };
+
+/** `questions` are in the order they are asked. */
+export type Profile = ProfileInput & { id: string };
