@@ -8,7 +8,7 @@ import {
   errorMessage,
   patientsRefetchInterval,
 } from "./api";
-import { apiError, fakeApi, json } from "./test-app";
+import { apiError, fakeApi, holdTimeouts, json } from "./test-app";
 
 afterEach(() => mock.restore());
 
@@ -83,6 +83,41 @@ test("reports a missing response as a network error", async () => {
   fakeApi(() => Promise.reject(new TypeError("failed")));
 
   expect(await failureCode(apiRequest("/api/patients"))).toBe("network_error");
+});
+
+test.each<[string, number, () => Promise<unknown>]>([
+  ["a request", 30_000, () => apiRequest("/api/x")],
+  ["a download", 30_000, () => apiDownload("/api/x")],
+  ["a request with its own limit", 180_000, () => apiRequest("/api/x", { method: "POST", timeoutMs: 180_000 })],
+])("gives up %s after %i ms, also while the answer is being read", async (_name, limit, request) => {
+  const stuck = { status: 200, ok: true, blob: () => new Promise(() => {}) } as unknown as Response;
+  for (const answer of [new Promise<Response>(() => {}), stuck]) {
+    const timers = holdTimeouts();
+    fakeApi(() => answer);
+    const fetching = globalThis.fetch as unknown as { mock: { calls: [string, RequestInit][] } };
+    const code = failureCode(request());
+    await Bun.sleep(1);
+    const signal = fetching.mock.calls[0]![1].signal!;
+    expect(signal.aborted).toBe(false);
+    expect(timers.waiting()).toEqual([limit]);
+
+    timers.fire(limit);
+
+    expect(await code).toBe("network_error");
+    expect(signal.aborted).toBe(true);
+    mock.restore();
+  }
+});
+
+test("leaves no timer behind after an answer or a failure", async () => {
+  const timers = holdTimeouts();
+  let answer = () => Promise.resolve(json({}));
+  fakeApi(() => answer());
+  await apiRequest("/api/x");
+  answer = () => Promise.reject(new TypeError("failed"));
+  await failureCode(apiRequest("/api/x"));
+
+  expect(timers.waiting()).toEqual([]);
 });
 
 test.each([

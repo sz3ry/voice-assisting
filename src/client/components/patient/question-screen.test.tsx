@@ -2,7 +2,7 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 import type { PublicInterview } from "../../../shared/contract";
-import { type ApiCall, apiError, json } from "../../test-app";
+import { type ApiCall, apiError, holdTimeouts, json } from "../../test-app";
 import {
   API,
   at,
@@ -205,6 +205,24 @@ test.each<[string, () => Response | Promise<Response>, string]>([
   expect(more).toEqual([]);
   expect(second).toBe(first!);
   expect(page.recorder.recorders).toHaveLength(1);
+});
+
+test("keeps the recording when its transcription takes longer than three minutes", async () => {
+  const page = await openQuestion();
+  const timers = holdTimeouts();
+  const transcribe = page.server.transcribe;
+  page.server.transcribe = () => new Promise(() => {});
+  await speak(page);
+  await screen.findByText("Zamieniam nagranie na tekst…");
+  await waitFor(() => expect(timers.waiting()).toEqual([180_000]));
+  timers.fire(180_000);
+  await screen.findByText(SEND_FAILED);
+
+  page.server.transcribe = transcribe;
+  await page.user.click(button("Wyślij ponownie"));
+  await find("Dalej");
+  const [first, second] = uploads(page.calls);
+  expect(second).toBe(first!);
 });
 
 test("offers typing after two rejected texts, not after one", async () => {

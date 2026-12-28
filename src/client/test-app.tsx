@@ -112,6 +112,34 @@ export function fakeClock() {
   };
 }
 
+/** Holds back the time limits of requests, so that a test decides when one is reached. Shorter timers run as usual. */
+export function holdTimeouts() {
+  const { setTimeout: start, clearTimeout: stop } = globalThis;
+  const held = new Map<unknown, { callback: () => void; ms: number }>();
+  spyOn(globalThis, "setTimeout").mockImplementation(((callback: () => void, ms = 0) => {
+    // The query client drops unused data after five minutes.
+    if (ms < 30_000 || ms > 180_000) return start(callback, ms);
+    const id = {};
+    held.set(id, { callback, ms });
+    return id;
+  }) as unknown as typeof setTimeout);
+  // Testing Library would take it for the fake timers of the test runner.
+  Object.defineProperty(globalThis.setTimeout, "_isMockFunction", { value: false });
+  spyOn(globalThis, "clearTimeout").mockImplementation(((id: never) => {
+    if (!held.delete(id)) stop(id);
+  }) as typeof clearTimeout);
+  return {
+    waiting: () => [...held.values()].map(({ ms }) => ms),
+    fire(ms: number) {
+      for (const [id, timer] of [...held]) {
+        if (timer.ms !== ms) continue;
+        held.delete(id);
+        timer.callback();
+      }
+    },
+  };
+}
+
 function WithTestControls() {
   const navigate = useNavigate();
 

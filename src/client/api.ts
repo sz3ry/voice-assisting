@@ -18,20 +18,41 @@ export class ApiRequestError extends Error {
   }
 }
 
-type RequestInput = { method?: string; body?: unknown };
+const REQUEST_TIMEOUT_MS = 30_000;
 
-/** Reads the whole answer, whatever its status. A `Blob` is sent as it is, anything else as JSON. */
-async function send(path: string, { method, body }: RequestInput): Promise<{ response: Response; content: Blob }> {
+type RequestInput = { method?: string; body?: unknown; timeoutMs?: number };
+
+/**
+ * Reads the whole answer, whatever its status. A `Blob` is sent as it is, anything else as JSON.
+ * Always ends: after `timeoutMs`, which covers the reading too, it fails like a lost connection.
+ */
+async function send(
+  path: string,
+  { method, body, timeoutMs = REQUEST_TIMEOUT_MS }: RequestInput,
+): Promise<{ response: Response; content: Blob }> {
   const raw = body instanceof Blob;
-  try {
+  const controller = new AbortController();
+  const late = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    controller.abort();
+    late.reject(new ApiRequestError("network_error"));
+  }, timeoutMs);
+
+  const exchange = async () => {
     const response = await fetch(path, {
       method,
       headers: body === undefined ? undefined : { "content-type": raw ? body.type : "application/json" },
       body: body === undefined || raw ? body : JSON.stringify(body),
+      signal: controller.signal,
     });
     return { response, content: await response.blob() };
+  };
+  try {
+    return await Promise.race([exchange(), late.promise]);
   } catch {
     throw new ApiRequestError("network_error");
+  } finally {
+    clearTimeout(timer);
   }
 }
 

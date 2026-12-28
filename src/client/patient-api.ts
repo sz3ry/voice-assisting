@@ -12,6 +12,9 @@ import { apiDownload, apiRequest, ApiRequestError } from "./api";
 const interviewPath = (token: string) => `/api/public/interviews/${encodeURIComponent(token)}`;
 const interviewKey = (token: string) => ["public-interview", token];
 
+/** Above a slow upload of the longest recording plus the 60 s that the server gives the provider. */
+const TRANSCRIPTION_TIMEOUT_MS = 180_000;
+
 const OUT_OF_STEP = [
   "interview_closed",
   "interview_not_started",
@@ -91,6 +94,7 @@ export function useTranscribe(token: string) {
       apiRequest<Transcription>(`${interviewPath(token)}/questions/${questionId}/transcriptions`, {
         method: "POST",
         body: audio,
+        timeoutMs: TRANSCRIPTION_TIMEOUT_MS,
       }),
     onError: (error) => catchUp(client, token, error),
     // The recording must not stay in memory once the screen is left.
