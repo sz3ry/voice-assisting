@@ -7,6 +7,7 @@ import type { SpeechSynthesizer } from "./providers/types";
 import { interviewRoutes } from "./routes/interviews";
 import { patientRoutes } from "./routes/patients";
 import { profileRoutes } from "./routes/profiles";
+import { publicRoutes } from "./routes/public";
 
 export type AppDeps = {
   db: Database;
@@ -40,6 +41,7 @@ export function createApp(deps: AppDeps): Hono {
   app.route("/api/patients", patientRoutes(deps));
   app.route("/api/profiles", profileRoutes(deps));
   app.route("/api", interviewRoutes(deps));
+  app.route("/api/public/interviews", publicRoutes(deps));
 
   app.notFound((c) => c.json({ error: { code: "not_found" } }, 404));
 
