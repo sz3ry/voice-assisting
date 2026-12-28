@@ -9,7 +9,7 @@ const db = openDatabase(config.databasePath);
 const development =
   process.env.NODE_ENV !== "production" && process.execArgv.includes("--hot");
 const server = startServer({
-  app: createApp({ db }),
+  app: createApp({ db, publicBaseUrl: config.publicBaseUrl, audioDir: config.audioDir }),
   page,
   development,
   host: config.host,

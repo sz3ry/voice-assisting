@@ -10,7 +10,7 @@ let server: ReturnType<typeof startServer>;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  const app = createApp({ db });
+  const app = createApp({ db, publicBaseUrl: "http://localhost:3000", audioDir: "unused-audio" });
   app.get("/api/slow", async (c) => {
     await Bun.sleep(15_000);
     return c.json({ status: "ok" });

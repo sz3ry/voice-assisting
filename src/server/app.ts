@@ -1,42 +1,52 @@
 import type { Database } from "bun:sqlite";
 import { Hono } from "hono";
-import { ProviderError } from "./providers/types";
+import { HTTPException } from "hono/http-exception";
+import { ApiError, limitBody, sameSiteGuard } from "./http";
+import { logError } from "./log";
+import { patientRoutes } from "./routes/patients";
 
-export function createApp({ db }: { db: Database }): Hono {
+export type AppDeps = {
+  db: Database;
+  publicBaseUrl: string;
+  audioDir: string;
+  now?: () => Date;
+};
+
+const HTTP_EXCEPTION_CODES: Partial<Record<number, string>> = {
+  403: "cross_site_request",
+  404: "not_found",
+  413: "payload_too_large",
+};
+
+export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
+
+  app.use("/api/*", sameSiteGuard, limitBody);
 
   app.get("/api/health", (c) => {
     try {
-      db.query("SELECT 1").get();
+      deps.db.query("SELECT 1").get();
     } catch (error) {
-      console.error(errorName(error));
+      logError(error);
       return c.json({ error: { code: "database_unavailable" } }, 503);
     }
     return c.json({ status: "ok" });
   });
 
+  app.route("/api/patients", patientRoutes(deps));
+
   app.notFound((c) => c.json({ error: { code: "not_found" } }, 404));
 
   app.onError((error, c) => {
-    const details = error instanceof ProviderError ? [error.provider, error.code, error.status] : [];
-    console.error(error.name, ...details, stackFrames(error));
-    return c.json({ error: { code: "internal_error" } }, 500);
+    if (error instanceof ApiError) return c.json({ error: { code: error.code } }, error.status);
+    if (error instanceof HTTPException && error.status < 500) {
+      const code = HTTP_EXCEPTION_CODES[error.status] ?? "invalid_request";
+      return c.json({ error: { code } }, error.status);
+    }
+    logError(error);
+    const status = error instanceof HTTPException ? error.status : 500;
+    return c.json({ error: { code: "internal_error" } }, status);
   });
 
   return app;
-}
-
-function errorName(error: unknown): string {
-  return error instanceof Error ? error.name : "UnknownError";
-}
-
-// Error messages may carry patient text, so only the frames after the message are logged.
-function stackFrames({ stack = "", message }: Error): string {
-  const messageStart = stack.indexOf(message);
-  if (messageStart < 0) return "";
-  return stack
-    .slice(messageStart + message.length)
-    .split("\n")
-    .filter((line) => /^\s+at /.test(line))
-    .join("\n");
 }
