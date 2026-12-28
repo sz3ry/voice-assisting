@@ -56,7 +56,6 @@ const EMPTY_PROFILE: ProfileInput = { name: "", questions: [{ text: "", alwaysAs
 function ProfileForm({ profile }: { profile?: Profile }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const save = useSaveProfile();
   // `isPending` arrives with the next render, too late to stop a double tap.
   const sending = useRef(false);
   const saved = profile ?? EMPTY_PROFILE;
@@ -65,6 +64,7 @@ function ProfileForm({ profile }: { profile?: Profile }) {
   const [submitted, setSubmitted] = useState(false);
 
   const guard = useLeaveGuard(name !== saved.name || !areQuestionsEqual(questions, saved.questions));
+  const save = useSaveProfile(guard.release);
 
   const nameTaken = save.error instanceof ApiRequestError && save.error.code === "profile_name_taken";
   const invalidName = !name.trim()
@@ -92,10 +92,7 @@ function ProfileForm({ profile }: { profile?: Profile }) {
     save.mutate(
       { id: profile?.id, input },
       {
-        onSuccess: () => {
-          guard.release();
-          navigate("/profiles");
-        },
+        onSuccess: () => navigate("/profiles"),
         onError: (error) => {
           // The name field is far above the save button on a long list.
           if (error instanceof ApiRequestError && error.code === "profile_name_taken") {

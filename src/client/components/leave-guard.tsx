@@ -4,12 +4,13 @@ import { useBlocker } from "react-router";
 import { ConfirmDialog } from "@/components/confirm-button";
 
 /**
- * Asks before the page is left while `changed`. Put `dialog` on the page, and call `release` right before
- * leaving it on purpose, because a draft still counts as changed when it has just been saved.
+ * Asks before the page is left while `changed`. Put `dialog` on the page, and call `release` as soon as
+ * the draft is saved, because it still counts as changed then.
  */
 export function useLeaveGuard(changed: boolean) {
   const { t } = useTranslation();
   const released = useRef(false);
+  const leaving = useRef(false);
   const blocker = useBlocker(useCallback(() => changed && !released.current, [changed]));
 
   useEffect(() => {
@@ -34,12 +35,13 @@ export function useLeaveGuard(changed: boolean) {
       confirmLabel={t("leave.confirm")}
       cancelLabel={t("leave.keep")}
       onConfirm={() => {
+        leaving.current = true;
         release();
         blocker.proceed?.();
       }}
       // Runs after either answer; a reset would undo the one that lets go.
       onClose={() => {
-        if (!released.current) blocker.reset?.();
+        if (!leaving.current) blocker.reset?.();
       }}
     />
   );

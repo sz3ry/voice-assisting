@@ -65,7 +65,6 @@ type Draft = { profile: Profile; questions: QuestionInput[] };
 function InterviewForm({ patient, profiles }: { patient: Patient; profiles: Profile[] }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const create = useCreateInterview();
   // `isPending` arrives with the next render, too late to stop a double tap.
   const sending = useRef(false);
   const select = useRef<HTMLSelectElement>(null);
@@ -76,6 +75,7 @@ function InterviewForm({ patient, profiles }: { patient: Patient; profiles: Prof
   // Compared by content: an edit that was undone is nothing to lose.
   const edited = draft !== null && !areQuestionsEqual(draft.questions, draft.profile.questions);
   const guard = useLeaveGuard(edited);
+  const create = useCreateInterview(guard.release);
   // The chosen profile may be deleted elsewhere in the meantime; the draft stays usable.
   const options =
     draft && !profiles.some(({ id }) => id === draft.profile.id) ? [draft.profile, ...profiles] : profiles;
@@ -110,10 +110,7 @@ function InterviewForm({ patient, profiles }: { patient: Patient; profiles: Prof
     create.mutate(
       { patientId: patient.id, input },
       {
-        onSuccess: () => {
-          guard.release();
-          navigate("/patients");
-        },
+        onSuccess: () => navigate("/patients"),
         onSettled: () => {
           sending.current = false;
         },

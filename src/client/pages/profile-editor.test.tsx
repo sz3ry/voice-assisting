@@ -386,3 +386,60 @@ test("keeps the focus on an arrow of the moved question", async () => {
   expect(document.activeElement).toBe(button("Przesuń pytanie 3 w górę"));
   expect(questions()).toEqual(["Pierwsze?", "Drugie?", "Trzecie?"]);
 });
+
+test("shows that it is loading while the first load is repeated", async () => {
+  const retried = Promise.withResolvers<Response>();
+  const calls = fakeApi(() => (calls.length === 1 ? apiError("surprise", 500) : retried.promise));
+  const user = renderApp("/profiles/a");
+
+  await user.click(await screen.findByRole("button", { name: "Spróbuj ponownie" }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Wczytywanie…"));
+  expect(screen.queryByText("Nie ma takiego profilu")).toBeNull();
+  expect(calls).toHaveLength(2);
+
+  retried.resolve(json({ profiles: [profile] }));
+  expect((await screen.findByLabelText<HTMLInputElement>("Nazwa profilu")).value).toBe("Internista");
+});
+
+test("does not ask once the profile is saved, although the list is still refreshing", async () => {
+  let saved = false;
+  const calls = fakeApi(({ method, path }) => {
+    if (method === "PUT") {
+      saved = true;
+      return json(profile);
+    }
+    if (path === "/api/patients") return json({ patients: [] });
+    return saved ? new Promise<Response>(() => {}) : json({ profiles: [profile] });
+  });
+  const user = renderApp("/profiles/a");
+  await user.type(await screen.findByLabelText("Pytanie 1"), " Dopisek");
+  await user.click(button("Zapisz profil"));
+  await waitFor(() => expect(calls).toHaveLength(3));
+  expect(path()).toBe("/profiles/a");
+  expect(warnsOnUnload()).toBe(false);
+
+  await user.click(screen.getByRole("link", { name: "Pacjenci" }));
+
+  expect(asked()).toBeNull();
+  await waitFor(() => expect(path()).toBe("/patients"));
+});
+
+test("can close the question that was open when the save succeeded", async () => {
+  const answered = Promise.withResolvers<Response>();
+  const calls = fakeApi(({ method }) => {
+    if (method === "PUT") return answered.promise;
+    return calls.length > 2 ? new Promise<Response>(() => {}) : json({ profiles: [profile] });
+  });
+  const user = renderApp("/profiles/a");
+  await user.type(await screen.findByLabelText("Pytanie 1"), " Dopisek");
+  await user.click(button("Zapisz profil"));
+  await user.click(screen.getByRole("link", { name: "Pacjenci" }));
+  expect(asked()).not.toBeNull();
+  answered.resolve(json(profile));
+  await waitFor(() => expect(calls).toHaveLength(3));
+
+  await user.click(answer("Wróć do edycji"));
+
+  expect(asked()).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("link", { name: "Pacjenci" })));
+});

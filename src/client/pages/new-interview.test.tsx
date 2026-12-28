@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, mock, test } from "bun:test";
 import type { InterviewSummary, Patient, Profile } from "../../shared/contract";
 import { createQueryClient } from "../api";
@@ -251,4 +252,65 @@ test("asks before leaving only when the questions differ from the profile", asyn
 
   expect(path()).toBe("/patients/p1/interviews/new");
   expect(questions()).toEqual(["Co boli? Mocno?", "Od kiedy?"]);
+});
+
+test.each([
+  ["patients", "/api/patients"],
+  ["profiles", "/api/profiles"],
+])("shows that it is loading while the first load of the %s is repeated", async (_name, failing) => {
+  const retried = Promise.withResolvers<void>();
+  const answer = (path: string) => (path === "/api/profiles" ? json({ profiles }) : json({ patients: [patient] }));
+  let requests = 0;
+  fakeApi(({ path }) => {
+    if (path !== failing) return answer(path);
+    return ++requests === 1 ? apiError("surprise", 500) : retried.promise.then(() => answer(path));
+  });
+  const user = renderApp("/patients/p1/interviews/new");
+
+  await user.click(await screen.findByRole("button", { name: "Spróbuj ponownie" }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Wczytywanie…"));
+  expect(screen.queryByText("Nie ma takiego pacjenta")).toBeNull();
+  expect(screen.queryByText(/Nie ma jeszcze profili/)).toBeNull();
+  expect(requests).toBe(2);
+
+  retried.resolve();
+  expect(await screen.findByLabelText("Profil pytań")).toBeDefined();
+});
+
+/** Creates an interview with changed questions, then taps the patients in the navigation. */
+async function createAndLeave(answer: Response, refetched: () => Response | Promise<Response>) {
+  let sent = false;
+  const calls = fakeApi(({ method, path }) => {
+    if (method === "POST") {
+      sent = true;
+      return answer;
+    }
+    if (path === "/api/profiles") return json({ profiles });
+    return sent ? refetched() : json({ patients: [patient] });
+  });
+  const user = renderApp("/patients/p1/interviews/new");
+  await user.selectOptions(await screen.findByLabelText("Profil pytań"), "a");
+  await user.type(question(1), " Mocno?");
+  await user.click(createButton());
+  await waitFor(() => expect(calls).toHaveLength(4));
+  expect(path()).toBe("/patients/p1/interviews/new");
+  await user.click(screen.getByRole("link", { name: "Pacjenci" }));
+}
+
+test("does not ask once the interview is created, although the list is still refreshing", async () => {
+  await createAndLeave(json(created, 201), () => new Promise<Response>(() => {}));
+
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  await waitFor(() => expect(path()).toBe("/patients"));
+});
+
+test("still asks after the interview could not be created", async () => {
+  await createAndLeave(apiError("surprise", 500), () => json({ patients: [patient] }));
+
+  const dialog = screen.getByRole("alertdialog");
+  expect(dialog.textContent).toContain("Porzucić zmiany?");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Wróć do edycji" }));
+  // The focus comes back in a later task, which must not outlive the test.
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("link", { name: "Pacjenci" })));
+  expect(path()).toBe("/patients/p1/interviews/new");
 });

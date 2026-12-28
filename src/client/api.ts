@@ -73,8 +73,9 @@ export function createQueryClient(): QueryClient {
 }
 
 /** Whether the data comes from a successful request made since the page opened, not from an earlier visit. */
-export function isFresh(query: { isFetchedAfterMount: boolean; isError: boolean }): boolean {
-  return query.isFetchedAfterMount && !query.isError;
+export function isFresh(query: { isFetchedAfterMount: boolean; isSuccess: boolean }): boolean {
+  // `isFetchedAfterMount` alone also counts failed requests.
+  return query.isSuccess && query.isFetchedAfterMount;
 }
 
 /** Keeps the first value that is there. A form stays on what it was opened with, whatever later refetches bring. */
@@ -125,8 +126,11 @@ export function useProfiles() {
   });
 }
 
-/** Creates a profile when there is no `id`, otherwise replaces that profile. */
-export function useSaveProfile() {
+/**
+ * Creates a profile when there is no `id`, otherwise replaces that profile.
+ * `onSaved` runs at once, while the mutation itself also waits for the refreshed list.
+ */
+export function useSaveProfile(onSaved: () => void) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, input }: { id?: string; input: ProfileInput }) =>
@@ -134,7 +138,10 @@ export function useSaveProfile() {
         method: id ? "PUT" : "POST",
         body: input,
       }),
-    onSuccess: () => client.invalidateQueries({ queryKey: profilesKey }),
+    onSuccess: () => {
+      onSaved();
+      return client.invalidateQueries({ queryKey: profilesKey });
+    },
   });
 }
 
@@ -146,11 +153,13 @@ export function useDeleteProfile() {
   });
 }
 
-export function useCreateInterview() {
+/** `onCreated` runs at once, while the mutation itself also waits for the refreshed list. */
+export function useCreateInterview(onCreated: () => void) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ patientId, input }: { patientId: string; input: InterviewInput }) =>
       apiRequest<InterviewSummary>(`/api/patients/${patientId}/interviews`, { method: "POST", body: input }),
+    onSuccess: onCreated,
     // Also after a failure: an interview may exist that the list does not show yet.
     onSettled: () => client.invalidateQueries({ queryKey: patientsKey }),
   });
