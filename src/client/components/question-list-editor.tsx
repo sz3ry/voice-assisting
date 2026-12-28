@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
-import { useEffect, useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { ConfirmButton } from "@/components/confirm-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -16,6 +17,12 @@ function textProblem(text: string): "empty" | "tooLong" | null {
 
 export function areQuestionsValid(questions: QuestionInput[]): boolean {
   return questions.every((question) => textProblem(question.text) === null);
+}
+
+export function areQuestionsEqual(a: QuestionInput[], b: QuestionInput[]): boolean {
+  return (
+    a.length === b.length && a.every(({ text, alwaysAsk }, i) => text === b[i]!.text && alwaysAsk === b[i]!.alwaysAsk)
+  );
 }
 
 export function QuestionListEditor({
@@ -39,11 +46,14 @@ export function QuestionListEditor({
     return key;
   };
 
-  const added = useRef<QuestionInput | null>(null);
-  useEffect(() => {
-    if (!added.current) return;
-    document.getElementById(`${id}-${keyOf(added.current)}`)?.focus();
-    added.current = null;
+  const fieldIdOf = (question: QuestionInput) => `${id}-${keyOf(question)}`;
+
+  // The id of the element that takes the focus once the changed list is on the page.
+  const focusNext = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!focusNext.current) return;
+    document.getElementById(focusNext.current)?.focus();
+    focusNext.current = null;
   });
 
   const update = (index: number, change: Partial<QuestionInput>) => {
@@ -59,13 +69,23 @@ export function QuestionListEditor({
 
   const move = (index: number, step: -1 | 1) => {
     const next = [...value];
-    [next[index], next[index + step]] = [next[index + step]!, next[index]!];
+    const target = index + step;
+    // At either end the pressed arrow gets disabled, which would drop the focus.
+    if (target === 0) focusNext.current = `${fieldIdOf(value[index]!)}-down`;
+    if (target === value.length - 1) focusNext.current = `${fieldIdOf(value[index]!)}-up`;
+    [next[index], next[target]] = [next[target]!, next[index]!];
     onChange(next);
   };
 
   const add = () => {
-    added.current = { text: "", alwaysAsk: false };
-    onChange([...value, added.current]);
+    const question = { text: "", alwaysAsk: false };
+    focusNext.current = fieldIdOf(question);
+    onChange([...value, question]);
+  };
+
+  const remove = (index: number) => {
+    focusNext.current = fieldIdOf((value[index + 1] ?? value[index - 1])!);
+    onChange(value.filter((_, i) => i !== index));
   };
 
   return (
@@ -80,13 +100,27 @@ export function QuestionListEditor({
 
       <ol className="flex flex-col gap-3">
         {value.map((question, index) => {
-          const key = keyOf(question);
-          const fieldId = `${id}-${key}`;
+          const fieldId = fieldIdOf(question);
           const number = index + 1;
           const problem = showErrors ? textProblem(question.text) : null;
 
+          const blank = !question.text.trim();
+          const removeButton = (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="text-destructive hover:text-destructive"
+              aria-label={t("questions.remove", { number })}
+              disabled={value.length === 1}
+              onClick={blank ? () => remove(index) : undefined}
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          );
+
           return (
-            <li key={key}>
+            <li key={fieldId}>
               <Card className="gap-3 py-4">
                 <CardContent className="flex flex-col gap-2 px-4">
                   <Label htmlFor={fieldId}>{t("questions.label", { number })}</Label>
@@ -118,6 +152,7 @@ export function QuestionListEditor({
                     </div>
                     <div className="flex">
                       <Button
+                        id={`${fieldId}-up`}
                         type="button"
                         variant="ghost"
                         size="icon"
@@ -128,6 +163,7 @@ export function QuestionListEditor({
                         <ArrowUp aria-hidden="true" />
                       </Button>
                       <Button
+                        id={`${fieldId}-down`}
                         type="button"
                         variant="ghost"
                         size="icon"
@@ -137,17 +173,18 @@ export function QuestionListEditor({
                       >
                         <ArrowDown aria-hidden="true" />
                       </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive hover:text-destructive"
-                        aria-label={t("questions.remove", { number })}
-                        disabled={value.length === 1}
-                        onClick={() => onChange(value.filter((_, i) => i !== index))}
-                      >
-                        <Trash2 aria-hidden="true" />
-                      </Button>
+                      {blank ? (
+                        removeButton
+                      ) : (
+                        <ConfirmButton
+                          title={t("questions.removeTitle", { number })}
+                          description={t("questions.removeDescription")}
+                          confirmLabel={t("questions.removeConfirm")}
+                          onConfirm={() => remove(index)}
+                        >
+                          {removeButton}
+                        </ConfirmButton>
+                      )}
                     </div>
                   </div>
                 </CardContent>

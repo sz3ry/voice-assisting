@@ -2,25 +2,34 @@ import { type FormEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
-import { errorMessage, useCreateInterview, usePatients, useProfiles } from "@/api";
+import { errorMessage, isFresh, useCreateInterview, useFirst, usePatients, useProfiles } from "@/api";
 import { AppShell } from "@/components/app-shell";
 import { ConfirmDialog } from "@/components/confirm-button";
 import { EmptyState, PendingState } from "@/components/empty-state";
-import { areQuestionsValid, QuestionListEditor } from "@/components/question-list-editor";
+import { useLeaveGuard } from "@/components/leave-guard";
+import { areQuestionsEqual, areQuestionsValid, QuestionListEditor } from "@/components/question-list-editor";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import type { Patient, Profile, QuestionInput } from "../../shared/contract";
 
 export function NewInterviewPage() {
-  const { t } = useTranslation();
   const { patientId } = useParams();
+  return <NewInterview key={patientId} patientId={patientId!} />;
+}
+
+function NewInterview({ patientId }: { patientId: string }) {
+  const { t } = useTranslation();
   const patients = usePatients();
   const profiles = useProfiles();
-  const patient = patients.data?.find(({ id }) => id === patientId);
+  const found = patients.data?.find(({ id }) => id === patientId);
+  const ready = isFresh(patients) && isFresh(profiles) && profiles.data?.length;
+  // Once the form is there, no refetch takes it away.
+  const opened = useFirst(ready ? found : undefined);
+  const patient = opened ?? found;
 
   return (
     <AppShell title={t("newInterview.title")}>
-      {!patients.data || (!patient && patients.isFetching) ? (
+      {!opened && !isFresh(patients) ? (
         <PendingState query={patients} />
       ) : !patient ? (
         <EmptyState message={t("newInterview.patientNotFound")}>
@@ -33,16 +42,16 @@ export function NewInterviewPage() {
           <p className="font-medium wrap-anywhere">
             {t("newInterview.patient", { name: `${patient.firstName} ${patient.lastName}` })}
           </p>
-          {!profiles.data ? (
+          {opened ? (
+            <InterviewForm patient={opened} profiles={profiles.data ?? []} />
+          ) : !isFresh(profiles) ? (
             <PendingState query={profiles} />
-          ) : profiles.data.length === 0 ? (
+          ) : (
             <EmptyState message={t("newInterview.noProfiles")}>
               <Button asChild>
                 <Link to="/profiles/new">{t("profiles.add")}</Link>
               </Button>
             </EmptyState>
-          ) : (
-            <InterviewForm key={patient.id} patient={patient} profiles={profiles.data} />
           )}
         </>
       )}
@@ -64,6 +73,13 @@ function InterviewForm({ patient, profiles }: { patient: Patient; profiles: Prof
   const [next, setNext] = useState<Profile | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
+  // Compared by content: an edit that was undone is nothing to lose.
+  const edited = draft !== null && !areQuestionsEqual(draft.questions, draft.profile.questions);
+  const guard = useLeaveGuard(edited);
+  // The chosen profile may be deleted elsewhere in the meantime; the draft stays usable.
+  const options =
+    draft && !profiles.some(({ id }) => id === draft.profile.id) ? [draft.profile, ...profiles] : profiles;
+
   const load = (profile: Profile) => {
     setDraft({ profile, questions: profile.questions });
     setSubmitted(false);
@@ -73,8 +89,6 @@ function InterviewForm({ patient, profiles }: { patient: Patient; profiles: Prof
   const choose = (id: string) => {
     const profile = profiles.find((candidate) => candidate.id === id);
     if (!profile) return;
-    // Compared as text: an edit that was undone is nothing to lose.
-    const edited = draft && JSON.stringify(draft.questions) !== JSON.stringify(draft.profile.questions);
     if (edited) setNext(profile);
     else load(profile);
   };
@@ -96,7 +110,10 @@ function InterviewForm({ patient, profiles }: { patient: Patient; profiles: Prof
     create.mutate(
       { patientId: patient.id, input },
       {
-        onSuccess: () => navigate("/patients"),
+        onSuccess: () => {
+          guard.release();
+          navigate("/patients");
+        },
         onSettled: () => {
           sending.current = false;
         },
@@ -119,7 +136,7 @@ function InterviewForm({ patient, profiles }: { patient: Patient; profiles: Prof
           <option value="" disabled>
             {t("newInterview.chooseProfile")}
           </option>
-          {profiles.map((profile) => (
+          {options.map((profile) => (
             <option key={profile.id} value={profile.id}>
               {profile.name}
             </option>
@@ -160,6 +177,7 @@ function InterviewForm({ patient, profiles }: { patient: Patient; profiles: Prof
           select.current?.focus();
         }}
       />
+      {guard.dialog}
     </form>
   );
 }

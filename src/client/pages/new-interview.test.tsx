@@ -2,7 +2,8 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 import type { InterviewSummary, Patient, Profile } from "../../shared/contract";
-import { apiError, fakeApi, json, renderApp } from "../test-app";
+import { createQueryClient } from "../api";
+import { apiError, fakeApi, json, refetchAll, renderApp, renderWithRouter } from "../test-app";
 
 afterEach(() => {
   cleanup();
@@ -175,4 +176,79 @@ test("says that a patient does not exist", async () => {
   renderApp("/patients/p1/interviews/new");
 
   expect(await screen.findByText("Nie ma takiego pacjenta")).toBeDefined();
+});
+
+/** A cache as it is after an earlier visit, with the questions of that time. */
+function oldCache() {
+  const client = createQueryClient();
+  client.setQueryData(["patients"], [patient]);
+  client.setQueryData(["profiles"], [{ ...profiles[0]!, questions: [{ text: "Stare?", alwaysAsk: false }] }]);
+  return client;
+}
+
+const answerWith = (profileAnswer: () => Response | Promise<Response>, patientList = [patient]) =>
+  fakeApi(({ path }) => (path === "/api/profiles" ? profileAnswer() : json({ patients: patientList })));
+
+test("offers the current profiles, not those of an old cache", async () => {
+  const answered = Promise.withResolvers<Response>();
+  answerWith(() => answered.promise);
+  const { user } = renderWithRouter("/patients/p1/interviews/new", oldCache());
+  await screen.findByText("Pacjent: Anna Nowak");
+  expect(screen.queryByLabelText("Profil pytań")).toBeNull();
+
+  answered.resolve(json({ profiles }));
+  await user.selectOptions(await screen.findByLabelText("Profil pytań"), "a");
+
+  expect(questions()).toEqual(["Co boli?", "Od kiedy?"]);
+});
+
+test("offers another try instead of old profiles when they cannot be refreshed", async () => {
+  answerWith(() => apiError("surprise", 500));
+  renderWithRouter("/patients/p1/interviews/new", oldCache());
+
+  await screen.findByRole("button", { name: "Spróbuj ponownie" });
+  expect(screen.queryByLabelText("Profil pytań")).toBeNull();
+});
+
+test.each([
+  ["with other profiles", () => json({ profiles: [profiles[1]] }), [patient]],
+  ["without profiles and patients", () => json({ profiles: [] }), []],
+  ["that fails", () => apiError("surprise", 500), [patient]],
+])("keeps the draft during a refetch %s", async (_name, refetched, patientList) => {
+  answerWith(() => json({ profiles }));
+  const client = createQueryClient();
+  const { user } = renderWithRouter("/patients/p1/interviews/new", client);
+  await user.selectOptions(await screen.findByLabelText("Profil pytań"), "a");
+  await user.type(question(1), " Mocno?");
+  const field = question(1);
+
+  mock.restore();
+  const calls = answerWith(refetched, patientList);
+  await refetchAll(client);
+
+  expect(calls).toHaveLength(2);
+  expect(question(1)).toBe(field);
+  expect(questions()).toEqual(["Co boli? Mocno?", "Od kiedy?"]);
+  expect(select().selectedOptions[0]!.textContent).toBe("Internista");
+});
+
+test("asks before leaving only when the questions differ from the profile", async () => {
+  const { user } = await openPage();
+  await user.selectOptions(await screen.findByLabelText("Profil pytań"), "a");
+  await user.click(screen.getByRole("link", { name: "Profile" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  await waitFor(() => expect(path()).toBe("/profiles"));
+  cleanup();
+  mock.restore();
+
+  const second = await openPage();
+  await second.user.selectOptions(await screen.findByLabelText("Profil pytań"), "a");
+  await second.user.type(question(1), " Mocno?");
+  await second.user.click(screen.getByRole("link", { name: "Profile" }));
+  const dialog = screen.getByRole("alertdialog");
+  expect(within(dialog).getByRole("heading").textContent).toBe("Porzucić zmiany?");
+  await second.user.click(within(dialog).getByRole("button", { name: "Wróć do edycji" }));
+
+  expect(path()).toBe("/patients/p1/interviews/new");
+  expect(questions()).toEqual(["Co boli? Mocno?", "Od kiedy?"]);
 });

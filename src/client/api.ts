@@ -1,4 +1,5 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import type {
   InterviewInput,
   InterviewSummary,
@@ -71,6 +72,18 @@ export function createQueryClient(): QueryClient {
   });
 }
 
+/** Whether the data comes from a successful request made since the page opened, not from an earlier visit. */
+export function isFresh(query: { isFetchedAfterMount: boolean; isError: boolean }): boolean {
+  return query.isFetchedAfterMount && !query.isError;
+}
+
+/** Keeps the first value that is there. A form stays on what it was opened with, whatever later refetches bring. */
+export function useFirst<T>(value: T | undefined): T | undefined {
+  const [first, setFirst] = useState(value);
+  if (first === undefined && value !== undefined) setFirst(value);
+  return first ?? value;
+}
+
 const patientsKey = ["patients"];
 const profilesKey = ["profiles"];
 
@@ -121,13 +134,7 @@ export function useSaveProfile() {
         method: id ? "PUT" : "POST",
         body: input,
       }),
-    onSuccess: (saved) => {
-      // The editor starts its draft from the cache, so the cache must not hold the old version.
-      client.setQueryData<Profile[]>(profilesKey, (profiles) =>
-        profiles && [...profiles.filter((profile) => profile.id !== saved.id), saved],
-      );
-      return client.invalidateQueries({ queryKey: profilesKey });
-    },
+    onSuccess: () => client.invalidateQueries({ queryKey: profilesKey }),
   });
 }
 

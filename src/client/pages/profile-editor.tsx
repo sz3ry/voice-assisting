@@ -2,36 +2,42 @@ import { type FormEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
-import { ApiRequestError, errorMessage, useProfiles, useSaveProfile } from "@/api";
+import { ApiRequestError, errorMessage, isFresh, useFirst, useProfiles, useSaveProfile } from "@/api";
 import { AppShell } from "@/components/app-shell";
 import { EmptyState, PendingState } from "@/components/empty-state";
-import { areQuestionsValid, QuestionListEditor } from "@/components/question-list-editor";
+import { useLeaveGuard } from "@/components/leave-guard";
+import { areQuestionsEqual, areQuestionsValid, QuestionListEditor } from "@/components/question-list-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { LIMITS, type Profile } from "../../shared/contract";
+import { LIMITS, type Profile, type ProfileInput } from "../../shared/contract";
 
 export function NewProfilePage() {
   const { t } = useTranslation();
 
   return (
     <AppShell title={t("profileEditor.newTitle")}>
-      <ProfileForm key="new" />
+      <ProfileForm />
     </AppShell>
   );
 }
 
 export function EditProfilePage() {
-  const { t } = useTranslation();
   const { profileId } = useParams();
+  return <EditProfile key={profileId} profileId={profileId!} />;
+}
+
+function EditProfile({ profileId }: { profileId: string }) {
+  const { t } = useTranslation();
   const profiles = useProfiles();
-  const profile = profiles.data?.find(({ id }) => id === profileId);
+  const fresh = isFresh(profiles);
+  const profile = useFirst(fresh ? profiles.data?.find(({ id }) => id === profileId) : undefined);
 
   return (
     <AppShell title={t("profileEditor.editTitle")}>
       {profile ? (
-        <ProfileForm key={profile.id} profile={profile} />
-      ) : !profiles.data || profiles.isFetching ? (
+        <ProfileForm profile={profile} />
+      ) : !fresh ? (
         <PendingState query={profiles} />
       ) : (
         <EmptyState message={t("profileEditor.notFound")}>
@@ -44,6 +50,8 @@ export function EditProfilePage() {
   );
 }
 
+const EMPTY_PROFILE: ProfileInput = { name: "", questions: [{ text: "", alwaysAsk: false }] };
+
 /** Holds the draft. Later changes of `profile` do not overwrite what was typed. */
 function ProfileForm({ profile }: { profile?: Profile }) {
   const { t } = useTranslation();
@@ -51,9 +59,12 @@ function ProfileForm({ profile }: { profile?: Profile }) {
   const save = useSaveProfile();
   // `isPending` arrives with the next render, too late to stop a double tap.
   const sending = useRef(false);
-  const [name, setName] = useState(profile?.name ?? "");
-  const [questions, setQuestions] = useState(profile?.questions ?? [{ text: "", alwaysAsk: false }]);
+  const saved = profile ?? EMPTY_PROFILE;
+  const [name, setName] = useState(saved.name);
+  const [questions, setQuestions] = useState(saved.questions);
   const [submitted, setSubmitted] = useState(false);
+
+  const guard = useLeaveGuard(name !== saved.name || !areQuestionsEqual(questions, saved.questions));
 
   const nameTaken = save.error instanceof ApiRequestError && save.error.code === "profile_name_taken";
   const invalidName = !name.trim()
@@ -81,7 +92,10 @@ function ProfileForm({ profile }: { profile?: Profile }) {
     save.mutate(
       { id: profile?.id, input },
       {
-        onSuccess: () => navigate("/profiles"),
+        onSuccess: () => {
+          guard.release();
+          navigate("/profiles");
+        },
         onError: (error) => {
           // The name field is far above the save button on a long list.
           if (error instanceof ApiRequestError && error.code === "profile_name_taken") {
@@ -128,6 +142,7 @@ function ProfileForm({ profile }: { profile?: Profile }) {
       <Button variant="ghost" asChild>
         <Link to="/profiles">{t("common.cancel")}</Link>
       </Button>
+      {guard.dialog}
     </form>
   );
 }
