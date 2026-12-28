@@ -39,8 +39,8 @@ export function NewPatientPage() {
     if (!value.trim()) return empty;
     return value.trim().length > LIMITS.patientName ? t("validation.tooLong", { count: LIMITS.patientName }) : null;
   };
-  const dateError = () => {
-    if (partialDate) return t("newPatient.birthDatePartial");
+  const dateError = (partial: boolean) => {
+    if (partial) return t("newPatient.birthDatePartial");
     if (!birthDate) return null;
     const inRange = /^\d{4}-\d{2}-\d{2}$/.test(birthDate) && birthDate >= EARLIEST_BIRTH_DATE && birthDate <= today;
     return inRange ? null : t("newPatient.birthDateRange");
@@ -48,7 +48,7 @@ export function NewPatientPage() {
   const errors = {
     firstName: nameError(firstName, t("newPatient.firstNameEmpty")),
     lastName: nameError(lastName, t("newPatient.lastNameEmpty")),
-    birthDate: dateError(),
+    birthDate: dateError(partialDate),
   };
 
   const field = (name: keyof typeof errors) => {
@@ -68,8 +68,13 @@ export function NewPatientPage() {
     event.preventDefault();
     if (sending.current) return;
     const form = event.currentTarget;
-    if (Object.values(errors).some((error) => error !== null)) {
-      flushSync(() => setSubmitted(true));
+    // Asked again here: Enter submits without a blur, and a half-typed date sends no change event.
+    const partial = form.querySelector<HTMLInputElement>("#birthDate")!.validity.badInput;
+    if (errors.firstName || errors.lastName || dateError(partial)) {
+      flushSync(() => {
+        setPartialDate(partial);
+        setSubmitted(true);
+      });
       form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return;
     }

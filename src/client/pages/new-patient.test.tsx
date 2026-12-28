@@ -116,3 +116,24 @@ test("keeps the typed values after an unknown error", async () => {
   expect(save().disabled).toBe(false);
   expect(path()).toBe("/patients/new");
 });
+
+test("does not send a half-typed birth date on Enter", async () => {
+  const calls = fakeSave();
+  const user = renderApp("/patients/new");
+  await user.type(field("Imię"), "Anna");
+  await user.type(field("Nazwisko"), "Nowak");
+  const birthDate = field("Data urodzenia (opcjonalnie)");
+  // A browser reports a half-typed date only here: the value is empty and no event says so.
+  let badInput = true;
+  Object.defineProperty(birthDate, "validity", { get: () => ({ badInput }) });
+
+  await user.type(birthDate, "{Enter}");
+  expect(screen.getByText("Wpisz pełną datę albo wyczyść pole")).toBeDefined();
+  expect(document.activeElement).toBe(birthDate);
+  expect(calls).toEqual([]);
+
+  badInput = false;
+  await user.type(birthDate, "{Enter}");
+  await waitFor(() => expect(path()).toBe("/patients"));
+  expect(calls[0]?.body).toMatchObject({ birthDate: null });
+});
