@@ -1,4 +1,4 @@
-import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
@@ -9,22 +9,33 @@ const DOUBLE_TAP_MS = 500;
 /** The frame of every patient screen: large text and buttons, and no way into the operator's pages. */
 export function PatientShell({ children }: { children?: ReactNode }) {
   const { t } = useTranslation();
-  const lastTap = useRef(-Infinity);
+  /** The last tap that was let through. After a tap on a button that stays, only that button waits. */
+  const lastTap = useRef<{ at: number; only?: Element }>({ at: -Infinity });
 
   // One button often gives way to another in the same place, which would get the second tap of a double one.
   const dropDoubleTap = (event: MouseEvent) => {
-    if (!(event.target as Element).closest("button")) return;
+    const button = (event.target as Element).closest("button");
+    if (!button) return;
     const now = performance.now();
-    if (now - lastTap.current < DOUBLE_TAP_MS) {
+    const { at, only } = lastTap.current;
+    if (now - at < DOUBLE_TAP_MS && (!only || only === button)) {
       event.preventDefault();
       event.stopPropagation();
+      // The time runs from the tap that counted, so steady tapping is not ignored for ever.
+      return;
     }
-    lastTap.current = now;
+    lastTap.current = { at: now, only: "stays" in button.dataset ? button : undefined };
+  };
+
+  // A held Enter taps again and again, also the button that comes next.
+  const dropKeyRepeat = (event: KeyboardEvent) => {
+    if (event.repeat && event.key === "Enter" && (event.target as Element).closest("button")) event.preventDefault();
   };
 
   return (
     <main
       onClickCapture={dropDoubleTap}
+      onKeyDownCapture={dropKeyRepeat}
       className="mx-auto flex w-full max-w-[480px] flex-col gap-6 pt-[calc(env(safe-area-inset-top)+1.5rem)] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pl-[max(1.25rem,env(safe-area-inset-left))] text-lg **:data-[slot=button]:h-14 **:data-[slot=button]:text-lg"
     >
       <h1 className="font-semibold text-primary">{t("patient.title")}</h1>

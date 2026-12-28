@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 import type { PublicInterview } from "../../../shared/contract";
 import { type ApiCall, apiError, holdTimeouts, json } from "../../test-app";
@@ -475,4 +475,45 @@ test("takes a double tap for one, also when another button has come under the fi
   page.clock.advance(0.5);
   act(() => button("Nagraj odpowiedź").click());
   await find("Zakończ nagranie");
+});
+
+test("takes steady fast tapping at least every half a second", async () => {
+  const page = await openQuestion();
+  await page.user.click(button("Nagraj odpowiedź"));
+  const stop = await find("Zakończ nagranie");
+  const recorder = page.recorder.recorders[0]!;
+  for (const passed of [0.2, 0.4]) {
+    page.clock.advance(0.2);
+    act(() => stop.click());
+    expect([passed, recorder.state]).toEqual([passed, "recording"]);
+  }
+
+  page.clock.advance(0.1);
+  act(() => stop.click());
+  expect(recorder.state).toBe("inactive");
+});
+
+test("lets another button be tapped right after the question is played", async () => {
+  const page = await openQuestion();
+  await waitFor(() => expect(plays(page.events)).toHaveLength(1));
+  await page.user.click(button("Odsłuchaj pytanie"));
+  act(() => button("Odsłuchaj pytanie").click());
+  expect(plays(page.events)).toHaveLength(2);
+
+  act(() => button("Nagraj odpowiedź").click());
+  await find("Zakończ nagranie");
+});
+
+test("ignores the repeats of a key that is held down on a button, but not in the field", async () => {
+  const state = at(1) as Extract<PublicInterview, { status: "in_progress" }>;
+  const page = openLink({ ...state, question: { ...state.question, failedAttempts: 2 } });
+  await page.user.click(await find("Kontynuuj"));
+  const type = await find("Wpisz odpowiedź");
+  // `false` means that the browser does not turn the key into a tap.
+  expect(fireEvent.keyDown(type, { key: "Enter" })).toBe(true);
+  expect(fireEvent.keyDown(type, { key: "Enter", repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(type, { key: "Tab", repeat: true })).toBe(true);
+
+  await page.user.click(type);
+  expect(fireEvent.keyDown(field(), { key: "Enter", repeat: true })).toBe(true);
 });

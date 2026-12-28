@@ -65,6 +65,8 @@ export function QuestionScreen({
       </div>
       <Button
         variant="outline"
+        // No other button ever takes its place, so a tap here must not hold up the others.
+        data-stays
         aria-busy={playback.loading}
         // It would be recorded.
         disabled={starting || stage.name === "recording"}
