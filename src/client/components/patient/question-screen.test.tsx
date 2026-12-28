@@ -795,3 +795,58 @@ test("counts a rejected text when the server does: with the new recording, once"
   await speak(page, "Nagraj ponownie");
   await find("Wpisz odpowiedź");
 });
+
+test.each<[string, (page: Page) => Promise<unknown>]>([
+  [
+    "is too short",
+    async (page) => {
+      await speak(page, "Nagraj ponownie", 0.1);
+      await screen.findByText(TOO_SHORT);
+    },
+  ],
+  [
+    "is not sent",
+    async (page) => {
+      page.server.transcribe = offline;
+      await speak(page, "Nagraj ponownie");
+      await screen.findByText(SEND_FAILED);
+    },
+  ],
+])("offers typing after two rejected texts, but not after one, when the next recording %s", async (_name, fail) => {
+  const once = await openQuestion();
+  await speak(once);
+  await find("Nagraj ponownie");
+  await fail(once);
+  absent("Wpisz odpowiedź");
+  cleanup();
+  mock.restore();
+
+  const twice = await openQuestion();
+  await speak(twice);
+  await speak(twice, "Nagraj ponownie");
+  await find("Nagraj ponownie");
+  await fail(twice);
+  expect(button("Wpisz odpowiedź")).toBeDefined();
+});
+
+test("counts a rejected text once, however many recordings fail before the next text", async () => {
+  const page = await openQuestion();
+  const { transcribe } = page.server;
+  await speak(page);
+  await speak(page, "Nagraj ponownie", 0.1);
+  await screen.findByText(TOO_SHORT);
+  await speak(page, "Nagraj odpowiedź", 0.1);
+  await screen.findByText(TOO_SHORT);
+  page.server.transcribe = offline;
+  await speak(page);
+  await screen.findByText(SEND_FAILED);
+  await page.user.click(button("Wyślij ponownie"));
+  await waitFor(() => expect(uploads(page.calls)).toHaveLength(3));
+  await screen.findByText(SEND_FAILED);
+  absent("Wpisz odpowiedź");
+
+  page.server.transcribe = transcribe;
+  await page.user.click(button("Wyślij ponownie"));
+  await find("Dalej");
+  absent("Wpisz odpowiedź");
+});

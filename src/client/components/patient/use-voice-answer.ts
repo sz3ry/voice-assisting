@@ -54,6 +54,8 @@ export function useVoiceAnswer({
   const [typingOpen, setTypingOpen] = useState(microphone !== "granted");
   /** The server holds a text of this question. It counts it as rejected when the next recording arrives. */
   const textWaiting = useRef(false);
+  /** The patient has rejected that text already. It counts for the offer of typing until the server counts it. */
+  const [rejected, setRejected] = useState(false);
   const active = useRef<ActiveRecording | null>(null);
   const left = useRef(false);
 
@@ -85,6 +87,7 @@ export function useVoiceAnswer({
   };
 
   const record = async () => {
+    if (stage.name === "review") setRejected(true);
     setStarting(true);
     onStart();
     try {
@@ -121,6 +124,7 @@ export function useVoiceAnswer({
   const countAttempts = (text: string | null) => {
     const failed = (textWaiting.current ? 1 : 0) + (text ? 0 : 1);
     textWaiting.current = Boolean(text);
+    setRejected(false);
     setFailedAttempts((count) => count + failed);
   };
 
@@ -152,7 +156,7 @@ export function useVoiceAnswer({
     stage,
     starting,
     problem,
-    typingOffered: typingOpen || failedAttempts >= TYPING_AFTER_FAILED_ATTEMPTS,
+    typingOffered: typingOpen || failedAttempts + (rejected ? 1 : 0) >= TYPING_AFTER_FAILED_ATTEMPTS,
     record,
     askForMicrophone,
     stop: () => active.current?.stop(),
