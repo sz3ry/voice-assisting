@@ -36,6 +36,20 @@ describe("loadConfig", () => {
     expect(config.publicBaseUrl).toBe("https://intake.example");
   });
 
+  test("removes all trailing slashes from the public base URL", () => {
+    expect(loadConfig({ ...keys, PUBLIC_BASE_URL: "https://x//" }).publicBaseUrl).toBe("https://x");
+  });
+
+  test.each(["intake.example", "ftp://x"])("rejects %s as the public base URL", (url) => {
+    const message = errorMessage({ ...keys, PUBLIC_BASE_URL: url });
+    expect(message).toContain("PUBLIC_BASE_URL");
+    expect(message).not.toContain(url);
+  });
+
+  test("derives the default public base URL from the port", () => {
+    expect(loadConfig({ ...keys, PORT: "4000" }).publicBaseUrl).toBe("http://localhost:4000");
+  });
+
   test("treats blank values as missing", () => {
     expect(() => loadConfig({ ...keys, GROQ_API_KEY: "  " })).toThrow("GROQ_API_KEY");
     expect(loadConfig({ ...keys, HOST: "" }).host).toBe("127.0.0.1");

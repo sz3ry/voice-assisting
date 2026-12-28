@@ -3,6 +3,10 @@ import { z } from "zod";
 const required = z.string({ error: "is required" });
 const portError = "must be a port number from 1 to 65535";
 
+const webUrl = z
+  .string()
+  .refine((value) => /^https?:\/\//i.test(value) && URL.canParse(value), "must be an http or https URL");
+
 const environment = z.object({
   HOST: z.string().default("127.0.0.1"),
   PORT: z
@@ -15,7 +19,7 @@ const environment = z.object({
         .transform(Number)
         .pipe(z.number().min(1, portError).max(65535, portError)),
     ),
-  PUBLIC_BASE_URL: z.string().default("http://localhost:3000"),
+  PUBLIC_BASE_URL: webUrl.optional(),
   DATABASE_PATH: z.string().default("data/app.sqlite"),
   AUDIO_DIR: z.string().default("data/audio"),
   ELEVENLABS_API_KEY: required,
@@ -60,7 +64,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   return {
     host: values.HOST,
     port: values.PORT,
-    publicBaseUrl: values.PUBLIC_BASE_URL.replace(/\/$/, ""),
+    publicBaseUrl: (values.PUBLIC_BASE_URL ?? `http://localhost:${values.PORT}`).replace(/\/+$/, ""),
     databasePath: values.DATABASE_PATH,
     audioDir: values.AUDIO_DIR,
     elevenLabs: {
