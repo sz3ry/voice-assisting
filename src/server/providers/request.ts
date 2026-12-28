@@ -1,4 +1,4 @@
-import { ProviderError, type FetchLike } from "./types.ts";
+import { ProviderError, type FetchLike } from "./types";
 
 /**
  * Calls a provider and reads its answer within one time limit.

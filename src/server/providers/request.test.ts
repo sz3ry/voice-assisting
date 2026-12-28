@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { providerRequest } from "./request.ts";
-import { ProviderError, type FetchLike } from "./types.ts";
+import { providerRequest } from "./request";
+import { ProviderError, type FetchLike } from "./types";
 
 function request(fetch: FetchLike, options: { timeoutMs?: number; read?: (response: Response) => Promise<unknown> } = {}) {
   return providerRequest({

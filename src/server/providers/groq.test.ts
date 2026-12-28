@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { createGroq } from "./groq.ts";
-import type { FetchLike } from "./types.ts";
+import { createGroq } from "./groq";
+import type { FetchLike } from "./types";
 
 const config = { apiKey: "test-key", model: "test-model" };
 

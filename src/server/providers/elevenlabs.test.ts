@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { createElevenLabs } from "./elevenlabs.ts";
-import type { FetchLike } from "./types.ts";
+import { createElevenLabs } from "./elevenlabs";
+import type { FetchLike } from "./types";
 
 const config = {
   apiKey: "test-key",
@@ -97,6 +97,16 @@ describe("transcribe", () => {
     // Checked on the serialized request: that is what the provider receives.
     const sent = await new Request(calls[0]!.url, calls[0]!.init).text();
     expect(sent).toContain(`name="file"; filename="${name}"`);
+  });
+
+  test("does not send the name of the recording file", async () => {
+    const { calls, fetch } = fake(heard);
+    const file = new File(["abc"], "Jan-Kowalski.webm", { type: "audio/webm" });
+    await createElevenLabs(config, fetch).transcribe(file);
+
+    const sent = await new Request(calls[0]!.url, calls[0]!.init).text();
+    expect(sent).toContain('name="file"; filename="recording.webm"');
+    expect(sent).not.toContain("Jan-Kowalski");
   });
 
   test("returns an empty string when nothing was heard", async () => {

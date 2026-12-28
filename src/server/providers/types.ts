@@ -31,6 +31,7 @@ export interface SpeechTranscriber {
 }
 
 export interface StructuredLlm {
+  /** Groq strict mode needs every schema field to be required: use `.nullable()`, not `.optional()`. */
   generate<T>(request: {
     name: string;
     system: string;

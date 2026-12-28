@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { Config } from "../config.ts";
-import { providerRequest } from "./request.ts";
-import type { FetchLike, StructuredLlm } from "./types.ts";
+import type { Config } from "../config";
+import { providerRequest } from "./request";
+import type { FetchLike, StructuredLlm } from "./types";
 
 const COMPLETIONS_URL = "https://api.groq.com/openai/v1/chat/completions";
 // Reasoning tokens count against this limit too, so it is far above the size of an answer.
