@@ -31,3 +31,5 @@ export type ProfileInput = { name: string; questions: QuestionInput[] };
 
 /** `questions` are in the order they are asked. */
 export type Profile = ProfileInput & { id: string };
+
+export type InterviewInput = { profileName: string; questions: QuestionInput[] };

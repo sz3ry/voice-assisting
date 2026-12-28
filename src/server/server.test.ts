@@ -4,13 +4,14 @@ import { createApp } from "./app";
 import { openDatabase } from "./db/database";
 import { SYNTHESIS_TIMEOUT_MS, TRANSCRIPTION_TIMEOUT_MS } from "./providers/elevenlabs";
 import { IDLE_TIMEOUT_SECONDS, startServer } from "./server";
+import { throwingSynthesizer as synthesizer } from "./test-synthesizer";
 
 let db: ReturnType<typeof openDatabase>;
 let server: ReturnType<typeof startServer>;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  const app = createApp({ db, publicBaseUrl: "http://localhost:3000", audioDir: "unused-audio" });
+  const app = createApp({ db, synthesizer, publicBaseUrl: "http://localhost:3000", audioDir: "unused-audio" });
   app.get("/api/slow", async (c) => {
     await Bun.sleep(15_000);
     return c.json({ status: "ok" });

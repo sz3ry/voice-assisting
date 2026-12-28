@@ -5,6 +5,7 @@ import { createApp } from "./app";
 import { ApiError } from "./http";
 import { openDatabase } from "./db/database";
 import { ProviderError } from "./providers/types";
+import { throwingSynthesizer as synthesizer } from "./test-synthesizer";
 
 describe("createApp", () => {
   let consoleError: ReturnType<typeof spyOn> | undefined;
@@ -15,7 +16,7 @@ describe("createApp", () => {
   });
 
   // No test here touches audio files, so the folder never has to exist.
-  const deps = () => ({ db, publicBaseUrl: "http://localhost:3000", audioDir: "unused-audio" });
+  const deps = () => ({ db, synthesizer, publicBaseUrl: "http://localhost:3000", audioDir: "unused-audio" });
 
   afterEach(() => {
     consoleError?.mockRestore();

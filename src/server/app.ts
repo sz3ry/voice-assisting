@@ -3,11 +3,14 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { ApiError, limitBody, sameSiteGuard } from "./http";
 import { logError } from "./log";
+import type { SpeechSynthesizer } from "./providers/types";
+import { interviewRoutes } from "./routes/interviews";
 import { patientRoutes } from "./routes/patients";
 import { profileRoutes } from "./routes/profiles";
 
 export type AppDeps = {
   db: Database;
+  synthesizer: SpeechSynthesizer;
   publicBaseUrl: string;
   audioDir: string;
   now?: () => Date;
@@ -36,6 +39,7 @@ export function createApp(deps: AppDeps): Hono {
 
   app.route("/api/patients", patientRoutes(deps));
   app.route("/api/profiles", profileRoutes(deps));
+  app.route("/api", interviewRoutes(deps));
 
   app.notFound((c) => c.json({ error: { code: "not_found" } }, 404));
 

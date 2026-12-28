@@ -3,6 +3,7 @@ import { z } from "zod";
 import { LIMITS, type PatientInput } from "../../shared/contract";
 import type { AppDeps } from "../app";
 import { ApiError, readJson } from "../http";
+import { expireOverdue } from "../stores/interviews";
 import { createPatient, deletePatient, listPatients } from "../stores/patients";
 
 const EARLIEST_BIRTH_DATE = "1900-01-01";
@@ -30,7 +31,10 @@ function patientSchema(now: Date): z.ZodType<PatientInput> {
 export function patientRoutes({ db, publicBaseUrl, audioDir, now = () => new Date() }: AppDeps): Hono {
   const routes = new Hono();
 
-  routes.get("/", (c) => c.json({ patients: listPatients(db, publicBaseUrl) }));
+  routes.get("/", (c) => {
+    expireOverdue(db, now());
+    return c.json({ patients: listPatients(db, publicBaseUrl) });
+  });
 
   routes.post("/", async (c) => {
     const current = now();
