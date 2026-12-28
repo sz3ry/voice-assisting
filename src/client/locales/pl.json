@@ -9,11 +9,21 @@
   },
   "patients": {
     "title": "Pacjenci",
-    "empty": "Nie ma jeszcze pacjentów"
+    "empty": "Nie ma jeszcze pacjentów",
+    "add": "Dodaj pacjenta",
+    "delete": "Usuń pacjenta: {{name}}",
+    "deleteTitle": "Usunąć pacjenta {{name}}?",
+    "deleteDescription": "Wywiady i odpowiedzi tego pacjenta zostaną usunięte na stałe.",
+    "deleteConfirm": "Usuń pacjenta"
   },
   "profiles": {
     "title": "Profile pytań",
-    "empty": "Nie ma jeszcze profili"
+    "empty": "Nie ma jeszcze profili",
+    "add": "Dodaj profil",
+    "delete": "Usuń profil: {{name}}",
+    "deleteTitle": "Usunąć profil {{name}}?",
+    "deleteDescription": "Profil i jego pytania zostaną usunięte na stałe.",
+    "deleteConfirm": "Usuń profil"
   },
   "notFound": {
     "title": "Nie znaleziono strony"
@@ -22,6 +32,62 @@
     "count_one": "{{count}} pytanie",
     "count_few": "{{count}} pytania",
     "count_many": "{{count}} pytań",
-    "count_other": "{{count}} pytania"
+    "count_other": "{{count}} pytania",
+    "title": "Pytania",
+    "label": "Pytanie {{number}}",
+    "empty": "Wpisz treść pytania",
+    "alwaysAsk": "Zawsze pytaj",
+    "alwaysAskHint": "Pytanie z opcją „Zawsze pytaj” nie zostanie pominięte.",
+    "add": "Dodaj pytanie",
+    "moveUp": "Przesuń pytanie {{number}} w górę",
+    "moveDown": "Przesuń pytanie {{number}} w dół",
+    "remove": "Usuń pytanie {{number}}",
+    "limit_one": "Limit: {{count}} pytanie",
+    "limit_few": "Limit: {{count}} pytania",
+    "limit_many": "Limit: {{count}} pytań",
+    "limit_other": "Limit: {{count}} pytania"
+  },
+  "common": {
+    "loading": "Wczytywanie…",
+    "retry": "Spróbuj ponownie",
+    "cancel": "Anuluj"
+  },
+  "errors": {
+    "unknown": "Coś poszło nie tak. Spróbuj ponownie.",
+    "network_error": "Brak połączenia z serwerem. Spróbuj ponownie.",
+    "invalid_json": "Serwer nie odczytał danych. Odśwież stronę i spróbuj ponownie.",
+    "invalid_request": "Serwer odrzucił dane. Sprawdź pola i spróbuj ponownie.",
+    "cross_site_request": "Serwer zablokował żądanie z innej strony. Otwórz aplikację pod jej właściwym adresem.",
+    "not_found": "Nie znaleziono. Być może ta pozycja została już usunięta.",
+    "profile_name_taken": "Profil o tej nazwie już istnieje",
+    "active_interview_exists": "Dla tego pacjenta istnieje już aktywny wywiad.",
+    "invalid_interview_status": "Stan wywiadu nie pozwala teraz na tę operację.",
+    "payload_too_large": "Danych jest zbyt dużo. Skróć treści i spróbuj ponownie."
+  },
+  "validation": {
+    "tooLong_one": "Najwyżej {{count}} znak",
+    "tooLong_few": "Najwyżej {{count}} znaki",
+    "tooLong_many": "Najwyżej {{count}} znaków",
+    "tooLong_other": "Najwyżej {{count}} znaku"
+  },
+  "newPatient": {
+    "title": "Nowy pacjent",
+    "firstName": "Imię",
+    "lastName": "Nazwisko",
+    "birthDate": "Data urodzenia (opcjonalnie)",
+    "save": "Zapisz pacjenta",
+    "firstNameEmpty": "Wpisz imię",
+    "lastNameEmpty": "Wpisz nazwisko",
+    "birthDatePartial": "Wpisz pełną datę albo wyczyść pole",
+    "birthDateRange": "Podaj datę od 1.01.1900 do dzisiaj"
+  },
+  "profileEditor": {
+    "newTitle": "Nowy profil",
+    "editTitle": "Edycja profilu",
+    "name": "Nazwa profilu",
+    "nameEmpty": "Wpisz nazwę profilu",
+    "save": "Zapisz profil",
+    "notFound": "Nie ma takiego profilu",
+    "back": "Wróć do profili"
   }
 }

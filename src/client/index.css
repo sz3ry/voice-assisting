@@ -55,6 +55,10 @@
 }
 
 @layer base {
+  /* A focused field scrolls to above the fixed navigation, not behind it. */
+  html {
+    scroll-padding-bottom: calc(var(--navigation-height) + env(safe-area-inset-bottom) + 1.5rem);
+  }
   * {
     @apply border-border outline-ring/50;
   }

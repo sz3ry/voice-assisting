@@ -1,13 +1,17 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router";
+import { createQueryClient } from "./api";
 import { AppRoutes } from "./app";
 
 function render(path: string): string {
   return renderToString(
-    <MemoryRouter initialEntries={[path]}>
-      <AppRoutes />
-    </MemoryRouter>,
+    <QueryClientProvider client={createQueryClient()}>
+      <MemoryRouter initialEntries={[path]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -23,12 +27,13 @@ function currentLinks(html: string): string[] {
 }
 
 test.each([
-  ["/patients", "Pacjenci", "Nie ma jeszcze pacjentów"],
-  ["/profiles", "Profile pytań", "Nie ma jeszcze profili"],
-])("renders the empty state of %s", (path, title, emptyState) => {
-  const html = render(path);
-  expect(headings(html)).toEqual([title]);
-  expect(html).toContain(emptyState);
+  ["/patients", "Pacjenci"],
+  ["/patients/new", "Nowy pacjent"],
+  ["/profiles", "Profile pytań"],
+  ["/profiles/new", "Nowy profil"],
+  ["/profiles/some-id", "Edycja profilu"],
+])("renders the title of %s", (path, title) => {
+  expect(headings(render(path))).toEqual([title]);
 });
 
 test("renders the not found page for an unknown path", () => {
@@ -37,7 +42,9 @@ test("renders the not found page for an unknown path", () => {
 
 test.each([
   ["/patients", ["/patients"]],
+  ["/patients/new", ["/patients"]],
   ["/profiles", ["/profiles"]],
+  ["/profiles/new", ["/profiles"]],
   ["/nope", []],
 ])("marks the navigation link of the current page on %s", (path, current) => {
   expect(currentLinks(render(path))).toEqual(current);

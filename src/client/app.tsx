@@ -2,7 +2,10 @@ import "./i18n";
 import { useTranslation } from "react-i18next";
 import { Navigate, Route, Routes } from "react-router";
 import { AppShell } from "@/components/app-shell";
-import { Card, CardContent } from "@/components/ui/card";
+import { NewPatientPage } from "@/pages/new-patient";
+import { PatientsPage } from "@/pages/patients";
+import { EditProfilePage, NewProfilePage } from "@/pages/profile-editor";
+import { ProfilesPage } from "@/pages/profiles";
 
 export function AppRoutes() {
   const { t } = useTranslation();
@@ -10,31 +13,12 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<Navigate to="/patients" replace />} />
-      <Route
-        path="/patients"
-        element={
-          <AppShell title={t("patients.title")}>
-            <EmptyState message={t("patients.empty")} />
-          </AppShell>
-        }
-      />
-      <Route
-        path="/profiles"
-        element={
-          <AppShell title={t("profiles.title")}>
-            <EmptyState message={t("profiles.empty")} />
-          </AppShell>
-        }
-      />
+      <Route path="/patients" element={<PatientsPage />} />
+      <Route path="/patients/new" element={<NewPatientPage />} />
+      <Route path="/profiles" element={<ProfilesPage />} />
+      <Route path="/profiles/new" element={<NewProfilePage />} />
+      <Route path="/profiles/:profileId" element={<EditProfilePage />} />
       <Route path="*" element={<AppShell title={t("notFound.title")} />} />
     </Routes>
-  );
-}
-
-function EmptyState({ message }: { message: string }) {
-  return (
-    <Card>
-      <CardContent className="text-center text-muted-foreground">{message}</CardContent>
-    </Card>
   );
 }
