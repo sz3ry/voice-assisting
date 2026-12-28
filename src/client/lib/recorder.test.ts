@@ -29,6 +29,7 @@ async function ended(onEnd: { mock: { calls: Recording[][] } }) {
 
 test("lets go of the microphone as soon as it is granted", async () => {
   const { getUserMedia, tracks } = fakeMicrophone("granted");
+  fakeMediaRecorder();
 
   expect(await requestMicrophone()).toBe("granted");
   expect(getUserMedia.mock.calls).toEqual([[{ audio: true }]]);
@@ -53,6 +54,18 @@ test.each([
   getUserMedia.mockImplementation(() => Promise.reject(new DOMException("no", name)));
 
   expect(await requestMicrophone()).toBe(access);
+});
+
+test.each([
+  ["cannot record", () => Reflect.deleteProperty(globalThis, "MediaRecorder")],
+  ["supports no recording type", () => fakeMediaRecorder([])],
+])("does not ask for the microphone in a browser that %s", async (_name, limitBrowser) => {
+  const { getUserMedia } = fakeMicrophone("granted");
+  fakeMediaRecorder();
+  limitBrowser();
+
+  expect(await requestMicrophone()).toBe("unavailable");
+  expect(getUserMedia).not.toHaveBeenCalled();
 });
 
 test("records until it is stopped and then lets go of the microphone", async () => {

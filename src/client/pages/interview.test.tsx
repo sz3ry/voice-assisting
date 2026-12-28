@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { PublicInterview } from "../../shared/contract";
-import { apiError, fakeApi, json, renderApp } from "../test-app";
+import { apiError, fakeApi, fakeMediaRecorder, json, renderApp } from "../test-app";
 import {
   API,
   at,
@@ -71,6 +71,25 @@ test.each(["refused", "missing"] as const)("starts also with a %s microphone and
   expect(posts(calls)).toHaveLength(1);
   expect(screen.getByText(NO_MICROPHONE)).toBeDefined();
   expect(field().value).toBe("");
+});
+
+test.each([
+  ["cannot record", () => Reflect.deleteProperty(globalThis, "MediaRecorder")],
+  ["supports no recording type", () => fakeMediaRecorder([])],
+])("offers only typing in a browser that %s, also after another try", async (_name, limitBrowser) => {
+  const { getUserMedia, user } = openLink(ready);
+  limitBrowser();
+  await user.click(await screen.findByRole("checkbox"));
+  await user.click(button("Rozpocznij"));
+  await heading("Treść pytania 1?");
+  expect(screen.getByText(NO_MICROPHONE)).toBeDefined();
+  expect(field()).toBeDefined();
+
+  await user.click(button("Spróbuj użyć mikrofonu"));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByText(NO_MICROPHONE)));
+  expect(field()).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Nagraj odpowiedź" })).toBeNull();
+  expect(getUserMedia).not.toHaveBeenCalled();
 });
 
 test("keeps the consent after a failed start and lets the patient try again", async () => {

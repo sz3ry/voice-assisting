@@ -12,6 +12,8 @@ export function microphoneProblem(error: unknown): MicrophoneProblem {
 
 /** Asks for the microphone ahead of the first recording and lets go of it at once. */
 export async function requestMicrophone(): Promise<MicrophoneAccess> {
+  // Being allowed to use the microphone would not help.
+  if (!recordingType()) return "unavailable";
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     for (const track of stream.getTracks()) track.stop();
