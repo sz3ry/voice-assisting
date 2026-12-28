@@ -1,9 +1,17 @@
+import type { Database } from "bun:sqlite";
 import { Hono } from "hono";
 
-export function createApp(): Hono {
+export function createApp({ db }: { db: Database }): Hono {
   const app = new Hono();
 
-  app.get("/api/health", (c) => c.json({ status: "ok" }));
+  app.get("/api/health", (c) => {
+    try {
+      db.query("SELECT 1").get();
+    } catch {
+      return c.json({ error: { code: "database_unavailable" } }, 503);
+    }
+    return c.json({ status: "ok" });
+  });
 
   app.notFound((c) => c.json({ error: { code: "not_found" } }, 404));
 

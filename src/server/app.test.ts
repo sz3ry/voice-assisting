@@ -1,19 +1,36 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import type { Database } from "bun:sqlite";
 import { createApp } from "./app";
+import { openDatabase } from "./db/database";
 
 describe("createApp", () => {
   let consoleError: ReturnType<typeof spyOn> | undefined;
+  let db: Database;
 
-  afterEach(() => consoleError?.mockRestore());
+  beforeEach(() => {
+    db = openDatabase(":memory:");
+  });
+
+  afterEach(() => {
+    consoleError?.mockRestore();
+    db.close();
+  });
 
   test("answers the health check", async () => {
-    const response = await createApp().request("/api/health");
+    const response = await createApp({ db }).request("/api/health");
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: "ok" });
   });
 
+  test("reports an unavailable database", async () => {
+    db.close();
+    const response = await createApp({ db }).request("/api/health");
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: { code: "database_unavailable" } });
+  });
+
   test("answers unknown API paths with a JSON 404", async () => {
-    const response = await createApp().request("/api/missing");
+    const response = await createApp({ db }).request("/api/missing");
     expect(response.status).toBe(404);
     expect(response.headers.get("content-type")).toStartWith("application/json");
     expect(await response.json()).toEqual({ error: { code: "not_found" } });
@@ -21,7 +38,7 @@ describe("createApp", () => {
 
   test("hides error messages and request paths", async () => {
     consoleError = spyOn(console, "error").mockImplementation(() => {});
-    const app = createApp();
+    const app = createApp({ db });
     app.get("/api/boom/:token", () => {
       // A message line shaped like a stack frame must not slip through the frame filter.
       throw new Error("SECRET\n    at SECRET");
