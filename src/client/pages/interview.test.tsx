@@ -9,6 +9,7 @@ import {
   button,
   field,
   heading,
+  MICROPHONE_BUSY,
   NETWORK_ERROR,
   NO_MICROPHONE,
   openLink,
@@ -264,21 +265,41 @@ test("stops the question and frees its audio when the patient leaves", async () 
   expect(revoke.mock.calls).toEqual([["blob:1"]]);
 });
 
-test("keeps the typed text after a failed send", async () => {
+test("keeps the typed text after a clear refusal", async () => {
   const { calls, server, user } = await openQuestion(1, "refused");
   const save = server.save;
-  server.save = () => Promise.reject(new TypeError("offline"));
+  server.save = () => apiError("payload_too_large", 413);
   await user.type(field(), "Od wczoraj");
   await user.click(button("Dalej"));
 
-  expect((await screen.findByRole("alert")).textContent).toBe(NETWORK_ERROR);
+  await screen.findByRole("alert");
   expect(field().value).toBe("Od wczoraj");
-  expect(field().readOnly).toBe(false);
+  await waitFor(() => expect(field().readOnly).toBe(false));
 
   server.save = save;
   await user.click(button("Dalej"));
   await heading("Treść pytania 2?");
   expect(posts(calls)).toHaveLength(2);
+});
+
+test("says at the first question only that the microphone was busy at the start", async () => {
+  const { getUserMedia, user } = openLink(ready);
+  getUserMedia.mockImplementationOnce(() => Promise.reject(new DOMException("in a call", "NotReadableError")));
+  await user.click(await screen.findByRole("checkbox"));
+  await user.click(button("Rozpocznij"));
+
+  // The question is what a screen reader should begin with.
+  expect(document.activeElement).toBe(await heading("Treść pytania 1?"));
+  expect(screen.getByText(MICROPHONE_BUSY)).toBeDefined();
+  expect(button("Nagraj odpowiedź")).toBeDefined();
+  await user.click(button("Wpisz odpowiedź"));
+  await user.type(field(), "Tak");
+  await user.click(button("Dalej"));
+
+  await heading("Treść pytania 2?");
+  expect(screen.queryByText(MICROPHONE_BUSY)).toBeNull();
+  expect(button("Nagraj odpowiedź")).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Wpisz odpowiedź" })).toBeNull();
 });
 
 test("refuses a typed answer that is too long and accepts the longest one", async () => {

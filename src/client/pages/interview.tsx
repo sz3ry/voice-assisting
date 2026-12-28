@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useParams } from "react-router";
-import { ApiRequestError } from "@/api";
+import { isNotFound } from "@/api";
 import { PendingState } from "@/components/empty-state";
 import { ClosingScreen, PatientShell } from "@/components/patient/patient-shell";
 import { QuestionScreen } from "@/components/patient/question-screen";
@@ -26,7 +26,7 @@ function Interview({ token }: { token: string }) {
   const [microphone, setMicrophone] = useState<MicrophoneAccess | null>(null);
 
   // Also with earlier data: the interview may have been deleted meanwhile.
-  if (query.error instanceof ApiRequestError && query.error.code === "not_found") {
+  if (isNotFound(query.error)) {
     return <ClosingScreen reason="unknown" />;
   }
   const interview = query.data;
@@ -41,7 +41,7 @@ function Interview({ token }: { token: string }) {
         questionCount={interview.questionCount}
         microphone={microphone}
         player={player}
-        onMicrophoneLost={() => setMicrophone("unavailable")}
+        onMicrophone={setMicrophone}
       />
     );
   }

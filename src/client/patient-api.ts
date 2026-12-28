@@ -1,5 +1,5 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import {
   type AnswerInput,
   CONSENT_VERSION,
@@ -65,25 +65,50 @@ export function useStartInterview(token: string) {
   );
 }
 
-/** Safe to repeat: the server keeps the first answer to a question. */
+const UNSURE_OUTCOME = ["network_error", "unknown", "internal_error"];
+
+/**
+ * Saves the answer to a question. After a failure that does not tell whether the server has the answer,
+ * `unsure` holds it. The server keeps the first answer it gets, so then only `resend` may follow: another
+ * answer would be dropped in silence.
+ */
 export function useSaveAnswer(token: string, questionId: string) {
-  const { mutate, isPending, error } = useInterviewStep<AnswerInput>(token, (answer) =>
+  const { mutate, isPending, error, reset } = useInterviewStep<AnswerInput>(token, (answer) =>
     apiRequest(`${interviewPath(token)}/questions/${questionId}/answer`, { method: "POST", body: answer }),
   );
+  const [unsure, setUnsure] = useState<{ answer: AnswerInput; failures: number } | null>(null);
   // `isPending` arrives with the next render, too late to stop a double tap.
   const sending = useRef(false);
 
-  const save = (answer: AnswerInput, onError?: (error: Error) => void) => {
+  const send = (answer: AnswerInput, onRefused?: (error: ApiRequestError) => void) => {
     if (sending.current) return;
     sending.current = true;
     mutate(answer, {
-      onError,
+      onError: (error) => {
+        if (error instanceof ApiRequestError && !UNSURE_OUTCOME.includes(error.code)) {
+          setUnsure(null);
+          onRefused?.(error);
+        } else {
+          setUnsure((previous) => ({ answer, failures: (previous?.failures ?? 0) + 1 }));
+        }
+      },
       onSettled: () => {
         sending.current = false;
       },
     });
   };
-  return { save, isPending, error };
+  return {
+    save: (answer: AnswerInput, onRefused?: (error: ApiRequestError) => void) => {
+      if (!unsure) send(answer, onRefused);
+    },
+    resend: (onRefused?: (error: ApiRequestError) => void) => {
+      if (unsure) send(unsure.answer, onRefused);
+    },
+    unsure,
+    isPending,
+    error,
+    clearError: reset,
+  };
 }
 
 /** Turns a recording into text. The same recording may be sent again. */

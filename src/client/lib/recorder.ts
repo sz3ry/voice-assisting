@@ -1,14 +1,23 @@
-export type MicrophoneAccess = "granted" | "unavailable";
+/** "unavailable" lasts until the patient allows the microphone; "busy" may be over at the next try. */
+export type MicrophoneAccess = "granted" | "unavailable" | "busy";
+export type MicrophoneProblem = Exclude<MicrophoneAccess, "granted">;
+
+/** Tells why the microphone did not open, from what `getUserMedia` or `startRecording` threw. */
+export function microphoneProblem(error: unknown): MicrophoneProblem {
+  // On a plain HTTP page `mediaDevices` does not exist.
+  const missing = !navigator.mediaDevices?.getUserMedia || !recordingType();
+  const refused = error instanceof DOMException && ["NotAllowedError", "SecurityError"].includes(error.name);
+  return missing || refused ? "unavailable" : "busy";
+}
 
 /** Asks for the microphone ahead of the first recording and lets go of it at once. */
 export async function requestMicrophone(): Promise<MicrophoneAccess> {
   try {
-    // On a plain HTTP page `mediaDevices` does not exist; that ends in `catch` too.
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     for (const track of stream.getTracks()) track.stop();
     return "granted";
-  } catch {
-    return "unavailable";
+  } catch (error) {
+    return microphoneProblem(error);
   }
 }
 
@@ -16,6 +25,12 @@ export async function requestMicrophone(): Promise<MicrophoneAccess> {
 const RECORDING_TYPES = ["audio/webm;codecs=opus", "audio/mp4"];
 const BITS_PER_SECOND = 64_000;
 const LIMIT_CHECK_MS = 250;
+
+/** Nothing where the browser cannot record in any of the types. */
+function recordingType(): string | undefined {
+  if (typeof MediaRecorder === "undefined") return undefined;
+  return RECORDING_TYPES.find((candidate) => MediaRecorder.isTypeSupported(candidate));
+}
 
 export type Recording = { audio: Blob; seconds: number };
 export type ActiveRecording = { stop(): void; discard(): void };
@@ -32,7 +47,7 @@ export async function startRecording({
   maxSeconds: number;
   onEnd(recording: Recording): void;
 }): Promise<ActiveRecording> {
-  const type = RECORDING_TYPES.find((candidate) => MediaRecorder.isTypeSupported(candidate));
+  const type = recordingType();
   if (!type) throw new Error("No supported recording type");
 
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });

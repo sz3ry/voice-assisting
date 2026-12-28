@@ -1,15 +1,15 @@
 import { LoaderCircle, Mic, Square, Volume2 } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { errorMessage } from "@/api";
-import { AnswerReview } from "@/components/patient/answer-review";
+import { type ApiRequestError, errorMessage } from "@/api";
+import { AnswerReview, UnsureAnswer } from "@/components/patient/answer-review";
 import { FocusedMessage, ScreenHeading } from "@/components/patient/patient-shell";
 import { useVoiceAnswer } from "@/components/patient/use-voice-answer";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { QuestionPlayer } from "@/lib/question-player";
-import type { MicrophoneAccess } from "@/lib/recorder";
+import type { MicrophoneAccess, MicrophoneProblem } from "@/lib/recorder";
 import { useQuestionAudio, useSaveAnswer } from "@/patient-api";
 import { LIMITS, type PublicQuestion } from "../../../shared/contract";
 
@@ -22,33 +22,49 @@ export function QuestionScreen({
   questionCount,
   microphone,
   player,
-  onMicrophoneLost,
+  onMicrophone,
 }: {
   token: string;
   question: PublicQuestion;
   questionCount: number;
   microphone: MicrophoneAccess;
   player: QuestionPlayer;
-  /** Recording was refused; from now on `microphone` should be "unavailable". */
-  onMicrophoneLost: () => void;
+  /** Runs when the microphone was refused or works again. Must stay the same function. */
+  onMicrophone: (access: MicrophoneAccess) => void;
 }) {
   const { t } = useTranslation();
   const playback = usePlayback(token, question.id, player);
-  const voice = useVoiceAnswer({ token, question, onStart: playback.stop, onMicrophoneLost });
-  const { stage, starting } = voice;
+  const voice = useVoiceAnswer({ token, question, microphone, onStart: playback.stop, onMicrophone });
+  const { stage, starting, problem } = voice;
+  const answer = useSaveAnswer(token, question.id);
   const [typing, setTyping] = useState(false);
   // Kept here, so that it is still there after a recording made in between.
   const [draft, setDraft] = useState("");
 
-  const record = () => {
-    setTyping(false);
-    voice.record();
-  };
+  const unavailable = microphone === "unavailable";
+  const showField = typing || (unavailable && stage.name === "idle");
+  const shownProblem = showField ? unavailable && "unavailable" : problem?.kind;
+
   const type = () => {
-    voice.reset();
+    answer.clearError();
+    voice.setAside();
     setTyping(true);
   };
-  const typed = { token, questionId: question.id, draft, onDraft: setDraft };
+  const leaveField = () => {
+    answer.clearError();
+    setTyping(false);
+  };
+  const record = () => {
+    leaveField();
+    voice.record();
+  };
+  const tryMicrophone = async () => {
+    if (await voice.askForMicrophone()) leaveField();
+  };
+  /** The server no longer has the text, so only a new recording can be saved. */
+  const onRefused = (error: ApiRequestError) => {
+    if (error.code === "transcript_changed") voice.reset(errorMessage(error));
+  };
   const typeButton = voice.typingOffered && (
     <Button variant="outline" disabled={starting} onClick={type}>
       {t("patient.type")}
@@ -85,17 +101,48 @@ export function QuestionScreen({
         </p>
       )}
 
-      {microphone === "unavailable" ? (
-        <>
-          {voice.refused ? (
-            <FocusedMessage>{t("patient.noMicrophone")}</FocusedMessage>
-          ) : (
-            <p>{t("patient.noMicrophone")}</p>
+      {!answer.unsure && shownProblem && (
+        <MicrophoneMessage key={problem?.failures} kind={shownProblem} focused={Boolean(problem?.failures)} />
+      )}
+      {answer.unsure ? (
+        <UnsureAnswer
+          text={answer.unsure.answer.text}
+          failures={answer.unsure.failures}
+          sending={answer.isPending}
+          onSendAgain={() => answer.resend(onRefused)}
+        />
+      ) : showField ? (
+        <TypedAnswer
+          draft={draft}
+          onDraft={setDraft}
+          autoFocus={typing}
+          saving={answer.isPending}
+          disabled={starting}
+          error={answer.error}
+          onSave={(text) => answer.save({ method: "text", text })}
+        >
+          {stage.name === "sendFailed" && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={starting || answer.isPending}
+              onClick={leaveField}
+            >
+              {t("patient.backToRecording")}
+            </Button>
           )}
-          <TypedAnswer {...typed} />
-        </>
-      ) : typing ? (
-        <TypedAnswer {...typed} autoFocus onRecord={record} />
+          {(unavailable || stage.name !== "sendFailed") && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={starting || answer.isPending}
+              onClick={unavailable ? tryMicrophone : record}
+            >
+              <Mic aria-hidden="true" className="size-6" />
+              {t(unavailable ? "patient.tryMicrophone" : "patient.record")}
+            </Button>
+          )}
+        </TypedAnswer>
       ) : (
         <>
           {stage.name === "idle" && (
@@ -119,16 +166,12 @@ export function QuestionScreen({
           )}
           {stage.name === "review" && (
             <AnswerReview
-              token={token}
-              questionId={question.id}
               transcript={stage.transcript}
-              disabled={starting}
-              onRecordAgain={() => {
-                voice.countFailedAttempt();
-                record();
-              }}
+              disabled={starting || answer.isPending}
+              error={answer.error}
+              onAccept={() => answer.save({ method: "voice", text: stage.transcript }, onRefused)}
+              onRecordAgain={record}
               onType={voice.typingOffered ? type : undefined}
-              onRejected={voice.reset}
             />
           )}
           {stage.name === "nothingHeard" && (
@@ -233,30 +276,42 @@ function RecordingClock() {
   );
 }
 
+function MicrophoneMessage({ kind, focused }: { kind: MicrophoneProblem; focused: boolean }) {
+  const { t } = useTranslation();
+  const message = t(kind === "busy" ? "patient.microphoneBusy" : "patient.noMicrophone");
+  return focused ? <FocusedMessage>{message}</FocusedMessage> : <p>{message}</p>;
+}
+
 function TypedAnswer({
-  token,
-  questionId,
   draft,
   onDraft,
   autoFocus,
-  onRecord,
+  saving,
+  disabled,
+  error,
+  onSave,
+  children,
 }: {
-  token: string;
-  questionId: string;
   draft: string;
   onDraft: (draft: string) => void;
-  autoFocus?: boolean;
-  /** Left out without a microphone. */
-  onRecord?: () => void;
+  autoFocus: boolean;
+  saving: boolean;
+  /** The text can be changed, but not sent. */
+  disabled: boolean;
+  /** Why the text was not saved. */
+  error: Error | null;
+  onSave: (text: string) => void;
+  /** The ways back to recording. */
+  children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const { save, isPending, error } = useSaveAnswer(token, questionId);
   const text = draft.trim();
   const tooLong = text.length > LIMITS.answerText;
+  const blocked = saving || disabled || !text || tooLong;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (text && !tooLong) save({ method: "text", text });
+    if (!blocked) onSave(text);
   };
 
   return (
@@ -271,7 +326,7 @@ function TypedAnswer({
           autoFocus={autoFocus}
           value={draft}
           // What is typed while the answer is on its way would be lost.
-          readOnly={isPending}
+          readOnly={saving}
           onChange={(event) => onDraft(event.target.value)}
           aria-invalid={tooLong}
           aria-describedby={tooLong ? "typed-answer-error" : undefined}
@@ -288,15 +343,10 @@ function TypedAnswer({
           {errorMessage(error)}
         </p>
       )}
-      <Button type="submit" disabled={isPending || !text || tooLong}>
+      <Button type="submit" disabled={blocked}>
         {t("patient.next")}
       </Button>
-      {onRecord && (
-        <Button type="button" variant="outline" disabled={isPending} onClick={onRecord}>
-          <Mic aria-hidden="true" className="size-6" />
-          {t("patient.record")}
-        </Button>
-      )}
+      {children}
     </form>
   );
 }

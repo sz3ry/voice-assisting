@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 import type { PublicInterview } from "../../../shared/contract";
 import { type ApiCall, apiError, holdTimeouts, json } from "../../test-app";
@@ -9,7 +9,7 @@ import {
   button,
   field,
   heading,
-  NETWORK_ERROR,
+  MICROPHONE_BUSY,
   NO_MICROPHONE,
   openLink,
   openQuestion,
@@ -18,6 +18,7 @@ import {
   reads,
   ready,
   TRANSCRIPT,
+  UNSURE,
 } from "../../test-interview";
 
 afterEach(() => {
@@ -348,19 +349,120 @@ test("asks for a new recording when the server has another text", async () => {
   expect(button("Nagraj odpowiedź")).toBeDefined();
 });
 
-test("keeps the text on the screen after a failed save", async () => {
+/** The answer may be saved: the patient can only listen and send the same one again. */
+async function expectUnsure(text: string) {
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByText(UNSURE)));
+  await waitFor(() => expect(button("Wyślij ponownie").disabled).toBe(false));
+  expect(within(screen.getByRole("main")).getAllByRole("button").map((element) => element.textContent)).toEqual([
+    "Odsłuchaj pytanie",
+    "Wyślij ponownie",
+  ]);
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.getByText("Twoja odpowiedź").nextElementSibling!.textContent).toBe(text);
+}
+
+const unsureReplies: [string, () => Response | Promise<Response>][] = [
+  ["a lost reply", offline],
+  ["a reply that is not from the server", () => new Response("<html>", { status: 502 })],
+  ["an error inside the server", () => apiError("internal_error", 500)],
+];
+
+test.each(unsureReplies)("lets the patient only repeat a spoken answer after %s", async (_name, fail) => {
   const page = await openQuestion();
-  const save = page.server.save;
-  page.server.save = offline;
+  const { save } = page.server;
+  // Also once typing is offered.
+  page.server.transcribe = nothing;
+  await speak(page);
+  await speak(page, "Nagraj ponownie");
+  await find("Wpisz odpowiedź");
+  page.server.transcribe = () => json({ text: TRANSCRIPT });
+  await speak(page, "Nagraj ponownie");
+  page.server.save = async () => {
+    await save();
+    return fail();
+  };
+  await page.user.click(await find("Dalej"));
+  await expectUnsure(TRANSCRIPT);
+
+  page.server.save = fail;
+  await page.user.click(button("Wyślij ponownie"));
+  await waitFor(() => expect(answers(page.calls)).toHaveLength(2));
+  await expectUnsure(TRANSCRIPT);
+
+  page.server.save = () => json(page.server.state);
+  await page.user.click(button("Wyślij ponownie"));
+  await heading("Treść pytania 2?");
+  expect(answers(page.calls)).toEqual(Array(3).fill({ method: "voice", text: TRANSCRIPT }));
+  expect(screen.queryByText(UNSURE)).toBeNull();
+});
+
+test.each(unsureReplies)("lets the patient only repeat a typed answer after %s", async (_name, fail) => {
+  const page = await openQuestion(1, "refused");
+  const { save } = page.server;
+  page.server.save = async () => {
+    await save();
+    return fail();
+  };
+  await page.user.type(field(), "Nie biorę leków ");
+  await page.user.click(button("Dalej"));
+  await expectUnsure("Nie biorę leków");
+
+  page.server.save = () => json(page.server.state);
+  await page.user.click(button("Wyślij ponownie"));
+  await heading("Treść pytania 2?");
+  expect(answers(page.calls)).toEqual(Array(2).fill({ method: "text", text: "Nie biorę leków" }));
+  expect(field().value).toBe("");
+});
+
+test("does not let the answer change after a save that never ended", async () => {
+  const page = await openQuestion(1, "refused");
+  await page.user.type(field(), "Tak");
+  const timers = holdTimeouts();
+  page.server.save = () => new Promise(() => {});
+  await page.user.click(button("Dalej"));
+  await waitFor(() => expect(timers.waiting()).toEqual([30_000]));
+  timers.fire(30_000);
+
+  await expectUnsure("Tak");
+});
+
+test("gives the controls back once the server has clearly refused the answer", async () => {
+  const typed = await openQuestion(1, "refused");
+  typed.server.save = offline;
+  await typed.user.type(field(), "Tak");
+  await typed.user.click(button("Dalej"));
+  await expectUnsure("Tak");
+  typed.server.save = () => apiError("payload_too_large", 413);
+  await typed.user.click(button("Wyślij ponownie"));
+  await find("Dalej");
+  expect(screen.getByRole("alert").textContent).toBe("Danych jest zbyt dużo. Skróć treści i spróbuj ponownie.");
+  expect(field().value).toBe("Tak");
+  expect(field().readOnly).toBe(false);
+  cleanup();
+  mock.restore();
+
+  const spoken = await openQuestion();
+  spoken.server.save = offline;
+  await speak(spoken);
+  await spoken.user.click(await find("Dalej"));
+  await expectUnsure(TRANSCRIPT);
+  spoken.server.save = () => apiError("transcript_changed", 409);
+  await spoken.user.click(button("Wyślij ponownie"));
+  await screen.findByText("Odpowiedź nie została zapisana. Nagraj ją ponownie.");
+  expect(button("Nagraj odpowiedź")).toBeDefined();
+  absent("Wyślij ponownie");
+});
+
+test("keeps the text and its controls after a clear refusal", async () => {
+  const page = await openQuestion();
+  page.server.save = () => apiError("payload_too_large", 413);
   await speak(page);
   await page.user.click(await find("Dalej"));
-  expect((await screen.findByRole("alert")).textContent).toBe(NETWORK_ERROR);
-  expect(screen.getByText("Tak zapisaliśmy odpowiedź:").nextElementSibling!.textContent).toBe(TRANSCRIPT);
 
-  page.server.save = save;
-  await page.user.click(button("Dalej"));
-  await heading("Treść pytania 2?");
-  expect(answers(page.calls)).toHaveLength(2);
+  await screen.findByRole("alert");
+  expect(screen.getByText("Tak zapisaliśmy odpowiedź:").nextElementSibling!.textContent).toBe(TRANSCRIPT);
+  await waitFor(() => expect(button("Dalej").disabled).toBe(false));
+  expect(button("Nagraj ponownie")).toBeDefined();
 });
 
 test.each<[string, PublicInterview, () => Promise<unknown>]>([
@@ -516,4 +618,180 @@ test("ignores the repeats of a key that is held down on a button, but not in the
 
   await page.user.click(type);
   expect(fireEvent.keyDown(field(), { key: "Enter", repeat: true })).toBe(true);
+});
+
+const failMicrophone = (page: Page, name: string) =>
+  page.getUserMedia.mockImplementationOnce(() => Promise.reject(new DOMException("no", name)));
+
+/** Leaves the recording "sound 1" unsent, with typing offered. */
+async function openUnsent() {
+  const state = at(1) as Extract<PublicInterview, { status: "in_progress" }>;
+  const page = openLink({ ...state, question: { ...state.question, failedAttempts: 2 } });
+  await page.user.click(await find("Kontynuuj"));
+  const { transcribe } = page.server;
+  page.server.transcribe = offline;
+  await speak(page);
+  await screen.findByText(SEND_FAILED);
+  page.server.transcribe = transcribe;
+  return page;
+}
+
+async function expectSends(page: Page, sound: string) {
+  await page.user.click(button("Wyślij ponownie"));
+  await find("Dalej");
+  expect(await uploads(page.calls).at(-1)!.text()).toBe(sound);
+}
+
+test("keeps an unsent recording while the patient types instead", async () => {
+  const page = await openUnsent();
+  await page.user.click(button("Wpisz odpowiedź"));
+  expect(document.activeElement).toBe(field());
+  await page.user.type(field(), "Od");
+  absent("Nagraj odpowiedź");
+
+  await page.user.click(button("Wróć do nagrania"));
+  expect(document.activeElement).toBe(screen.getByText(SEND_FAILED));
+  await page.user.click(button("Wpisz odpowiedź"));
+  expect(field().value).toBe("Od");
+  await page.user.click(button("Wróć do nagrania"));
+  await expectSends(page, "sound 1");
+
+  // With nothing kept there is nothing to go back to.
+  await page.user.click(button("Wpisz odpowiedź"));
+  absent("Wróć do nagrania");
+  expect(button("Nagraj odpowiedź")).toBeDefined();
+});
+
+test("gives up an unsent recording only once the new one has begun", async () => {
+  const page = await openUnsent();
+  failMicrophone(page, "NotReadableError");
+  await page.user.click(button("Nagraj ponownie"));
+  expect(document.activeElement).toBe(await screen.findByText(MICROPHONE_BUSY));
+  expect(screen.getByText(SEND_FAILED)).toBeDefined();
+
+  failMicrophone(page, "NotAllowedError");
+  await page.user.click(button("Nagraj ponownie"));
+  expect(document.activeElement).toBe(await screen.findByText(NO_MICROPHONE));
+  expect(screen.queryByText(MICROPHONE_BUSY)).toBeNull();
+  expect(screen.getByText(SEND_FAILED)).toBeDefined();
+  await page.user.click(button("Wpisz odpowiedź"));
+  expect(button("Spróbuj użyć mikrofonu")).toBeDefined();
+  await page.user.click(button("Wróć do nagrania"));
+
+  page.server.transcribe = offline;
+  await speak(page, "Nagraj ponownie");
+  await screen.findByText(SEND_FAILED);
+  expect(screen.queryByText(NO_MICROPHONE)).toBeNull();
+  page.server.transcribe = () => json({ text: TRANSCRIPT });
+  await expectSends(page, "sound 2");
+});
+
+test("sends the unsent recording also after the microphone was refused", async () => {
+  const page = await openUnsent();
+  failMicrophone(page, "NotAllowedError");
+  await page.user.click(button("Nagraj ponownie"));
+  await screen.findByText(NO_MICROPHONE);
+
+  await expectSends(page, "sound 1");
+  expect(screen.queryByText(NO_MICROPHONE)).toBeNull();
+  await page.user.click(button("Dalej"));
+  await heading("Treść pytania 2?");
+  expect(screen.getByText(NO_MICROPHONE)).toBeDefined();
+  expect(field()).toBeDefined();
+});
+
+test.each(["NotReadableError", "NotFoundError", "AbortError"])(
+  "offers another try and typing for this question only after %s",
+  async (name) => {
+    const page = await openQuestion();
+    failMicrophone(page, name);
+    await page.user.click(button("Nagraj odpowiedź"));
+
+    expect(document.activeElement).toBe(await screen.findByText(MICROPHONE_BUSY));
+    expect(button("Nagraj odpowiedź").disabled).toBe(false);
+    expect(screen.queryByLabelText("Twoja odpowiedź")).toBeNull();
+    await page.user.click(button("Wpisz odpowiedź"));
+    expect(screen.queryByText(MICROPHONE_BUSY)).toBeNull();
+    await page.user.type(field(), "Tak");
+    await page.user.click(button("Dalej"));
+
+    await heading("Treść pytania 2?");
+    absent("Wpisz odpowiedź");
+    expect(screen.queryByText(MICROPHONE_BUSY)).toBeNull();
+    await speak(page);
+    await find("Dalej");
+  },
+);
+
+test.each(["NotAllowedError", "SecurityError"])("brings recording back after %s once it is allowed", async (name) => {
+  const page = await openQuestion();
+  failMicrophone(page, name);
+  await page.user.click(button("Nagraj odpowiedź"));
+  await screen.findByText(NO_MICROPHONE);
+  await page.user.type(field(), "Od");
+
+  failMicrophone(page, name);
+  await page.user.click(button("Spróbuj użyć mikrofonu"));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByText(NO_MICROPHONE)));
+  expect(field().value).toBe("Od");
+
+  await page.user.click(button("Spróbuj użyć mikrofonu"));
+  await find("Nagraj odpowiedź");
+  expect(screen.queryByText(NO_MICROPHONE)).toBeNull();
+  // The microphone is only asked for, not left open.
+  expect(page.tracks.at(-1)!.stop).toHaveBeenCalled();
+  await page.user.click(button("Wpisz odpowiedź"));
+  expect(field().value).toBe("Od");
+  await page.user.click(button("Dalej"));
+  await heading("Treść pytania 2?");
+  expect(button("Nagraj odpowiedź")).toBeDefined();
+});
+
+test("says that the microphone is busy when it is allowed again but does not work", async () => {
+  const page = await openQuestion(1, "refused");
+  failMicrophone(page, "NotReadableError");
+  await page.user.click(button("Spróbuj użyć mikrofonu"));
+
+  await screen.findByText(MICROPHONE_BUSY);
+  expect(button("Nagraj odpowiedź")).toBeDefined();
+  expect(button("Wpisz odpowiedź")).toBeDefined();
+});
+
+test("does not save a typed answer while the browser asks for the microphone", async () => {
+  const page = await openQuestion(1, "refused");
+  await page.user.type(field(), "Tak");
+  page.server.prompt = () => new Promise(() => {});
+  await page.user.click(button("Spróbuj użyć mikrofonu"));
+
+  await waitFor(() => expect(button("Dalej").disabled).toBe(true));
+  fireEvent.submit(field().form!);
+  expect(answers(page.calls)).toEqual([]);
+});
+
+test("offers typing where the browser cannot record at all", async () => {
+  const page = await openQuestion();
+  Reflect.deleteProperty(globalThis, "MediaRecorder");
+  await page.user.click(button("Nagraj odpowiedź"));
+
+  await screen.findByText(NO_MICROPHONE);
+  expect(field()).toBeDefined();
+});
+
+test("counts a rejected text when the server does: with the new recording, once", async () => {
+  const page = await openQuestion();
+  await speak(page);
+  // Neither a short recording nor one that did not arrive reaches the count of the server.
+  await speak(page, "Nagraj ponownie", 0.1);
+  await screen.findByText(TOO_SHORT);
+  const { transcribe } = page.server;
+  page.server.transcribe = offline;
+  await speak(page);
+  await screen.findByText(SEND_FAILED);
+  page.server.transcribe = transcribe;
+  await page.user.click(button("Wyślij ponownie"));
+  await find("Dalej");
+  absent("Wpisz odpowiedź");
+
+  await speak(page, "Nagraj ponownie");
+  await find("Wpisz odpowiedź");
 });

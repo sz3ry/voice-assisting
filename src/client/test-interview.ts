@@ -7,6 +7,8 @@ import { type ApiCall, fakeApi, fakeClock, fakeMediaRecorder, fakeMicrophone, js
 export const API = "/api/public/interviews/secret";
 export const NO_MICROPHONE =
   "Mikrofon jest niedostępny. Wpisz odpowiedź albo zezwól na mikrofon w ustawieniach przeglądarki.";
+export const MICROPHONE_BUSY = "Mikrofon jest teraz zajęty lub nie działa. Spróbuj ponownie.";
+export const UNSURE = "Nie wiemy, czy odpowiedź została zapisana. Wyślij ją ponownie.";
 export const NETWORK_ERROR = "Brak połączenia z serwerem. Spróbuj ponownie.";
 
 export const ready: PublicInterview = { status: "ready", questionCount: 3 };

@@ -41,6 +41,20 @@ test.each(["refused", "missing"] as const)("reports a %s microphone as unavailab
   expect(await requestMicrophone()).toBe("unavailable");
 });
 
+test.each([
+  ["NotAllowedError", "unavailable"],
+  ["SecurityError", "unavailable"],
+  ["NotReadableError", "busy"],
+  ["NotFoundError", "busy"],
+  ["AbortError", "busy"],
+] as const)("reports a microphone that fails with %s as %s", async (name, access) => {
+  const { getUserMedia } = fakeMicrophone("granted");
+  fakeMediaRecorder();
+  getUserMedia.mockImplementation(() => Promise.reject(new DOMException("no", name)));
+
+  expect(await requestMicrophone()).toBe(access);
+});
+
 test("records until it is stopped and then lets go of the microphone", async () => {
   const { active, clock, onEnd, recorder, tracks } = await record();
   expect(recorder.recorders).toHaveLength(1);

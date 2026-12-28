@@ -165,7 +165,10 @@
     "allowMicrophone": "Zezwól na mikrofon albo odmów, aby przejść dalej.",
     "replay": "Odsłuchaj pytanie",
     "noMicrophone": "Mikrofon jest niedostępny. Wpisz odpowiedź albo zezwól na mikrofon w ustawieniach przeglądarki.",
+    "microphoneBusy": "Mikrofon jest teraz zajęty lub nie działa. Spróbuj ponownie.",
+    "tryMicrophone": "Spróbuj użyć mikrofonu",
     "answer": "Twoja odpowiedź",
+    "answerUnsure": "Nie wiemy, czy odpowiedź została zapisana. Wyślij ją ponownie.",
     "next": "Dalej",
     "record": "Nagraj odpowiedź",
     "recordAgain": "Nagraj ponownie",
@@ -180,6 +183,7 @@
     "sendFailed": "Nie udało się wysłać nagrania. Nagranie jest zachowane.",
     "sendAgain": "Wyślij ponownie",
     "type": "Wpisz odpowiedź",
+    "backToRecording": "Wróć do nagrania",
     "closing": {
       "completed": "Dziękujemy. Odpowiedzi zostały przekazane.",
       "expired": "Ten link wygasł. Poproś placówkę o nowy.",
