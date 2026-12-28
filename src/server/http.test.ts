@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createApp } from "./app";
 import { openDatabase } from "./db/database";
 import { throwingSynthesizer as synthesizer } from "./test-synthesizer";
+import { throwingTranscriber as transcriber } from "./test-transcriber";
 import { readJson } from "./http";
 
 const LIMIT = 256 * 1024;
@@ -13,7 +14,7 @@ let app: ReturnType<typeof createApp>;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  app = createApp({ db, synthesizer, publicBaseUrl: "https://intake.example", audioDir: "unused-audio" });
+  app = createApp({ db, synthesizer, transcriber, publicBaseUrl: "https://intake.example", audioDir: "unused-audio" });
   const schema = z.object({ text: z.string() });
   app.on(["GET", "POST", "PUT", "DELETE"], "/api/echo", async (c) => {
     if (c.req.method !== "POST") return c.json({ text: "" });

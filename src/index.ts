@@ -9,12 +9,14 @@ import { failInterruptedPreparations } from "./server/stores/interviews";
 const config = loadConfig(process.env);
 const db = openDatabase(config.databasePath);
 failInterruptedPreparations(db);
+const elevenLabs = createElevenLabs(config.elevenLabs);
 const development =
   process.env.NODE_ENV !== "production" && process.execArgv.includes("--hot");
 const server = startServer({
   app: createApp({
     db,
-    synthesizer: createElevenLabs(config.elevenLabs),
+    synthesizer: elevenLabs,
+    transcriber: elevenLabs,
     publicBaseUrl: config.publicBaseUrl,
     audioDir: config.audioDir,
   }),

@@ -5,7 +5,7 @@ import { openDatabase } from "../db/database";
 import { ApiError } from "../http";
 import { createInterview } from "./interviews";
 import { createPatient } from "./patients";
-import { currentQuestion, saveAnswer, startInterview } from "./public-interviews";
+import { beginTranscription, currentQuestion, finishTranscription, saveAnswer, startInterview } from "./public-interviews";
 
 const NOW = new Date("2026-12-28T10:00:00.000Z");
 
@@ -70,4 +70,37 @@ test("saves a voice answer that equals the waiting transcript", () => {
   expect(db.query("SELECT pending_transcript AS pending FROM interview_questions WHERE id = ?").get(questionId)).toEqual(
     { pending: null },
   );
+});
+
+const waiting = () =>
+  db
+    .query("SELECT pending_transcript AS transcript, failed_attempts AS failedAttempts FROM interview_questions WHERE id = ?")
+    .get(questionId);
+
+test("counts a new recording as a failed attempt only when a transcript is waiting", () => {
+  beginTranscription(db, token, questionId);
+  expect(waiting()).toEqual({ transcript: null, failedAttempts: 0 });
+
+  finishTranscription(db, token, questionId, "heard");
+  expect(waiting()).toEqual({ transcript: "heard", failedAttempts: 0 });
+
+  beginTranscription(db, token, questionId);
+  expect(waiting()).toEqual({ transcript: null, failedAttempts: 1 });
+});
+
+test.each([null, ""])("counts the outcome %j as a failed attempt", (text) => {
+  finishTranscription(db, token, questionId, text);
+
+  expect(waiting()).toEqual({ transcript: null, failedAttempts: 1 });
+});
+
+test("changes nothing once the question is no longer current", () => {
+  saveAnswer(db, token, questionId, { method: "text", text: "typed" }, NOW);
+  const refused = new ApiError(409, "question_not_current");
+
+  expect(() => beginTranscription(db, token, questionId)).toThrow(refused);
+  expect(() => finishTranscription(db, token, questionId, "heard")).toThrow(refused);
+  expect(() => finishTranscription(db, token, questionId, null)).toThrow(refused);
+
+  expect(waiting()).toEqual({ transcript: null, failedAttempts: 0 });
 });

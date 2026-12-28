@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import type { z } from "zod";
+import { LIMITS } from "../shared/contract";
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -9,7 +10,7 @@ export class ApiError extends Error {
   override readonly name = "ApiError";
 
   constructor(
-    readonly status: 400 | 403 | 404 | 409 | 413,
+    readonly status: 400 | 403 | 404 | 409 | 413 | 415 | 502,
     readonly code: string,
   ) {
     super(code);
@@ -46,12 +47,17 @@ function isOwnPage(c: Context, publicHost: string): boolean {
   return host !== "" && (host === c.req.header("Host")?.toLowerCase() || host === publicHost);
 }
 
-export const limitBody = bodyLimit({
-  maxSize: MAX_BODY_BYTES,
-  onError: () => {
-    throw new ApiError(413, "payload_too_large");
-  },
-});
+export const limitBody = limitTo(MAX_BODY_BYTES);
+export const limitRecording = limitTo(LIMITS.recordingBytes);
+
+function limitTo(maxSize: number) {
+  return bodyLimit({
+    maxSize,
+    onError: () => {
+      throw new ApiError(413, "payload_too_large");
+    },
+  });
+}
 
 export async function readJson<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
   let body: unknown;

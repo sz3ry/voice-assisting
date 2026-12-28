@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { CONSENT_VERSION, type InterviewStatus, type PublicInterview } from "../../shared/contract";
 import { createApp } from "../app";
 import { openDatabase } from "../db/database";
+import { ProviderError } from "../providers/types";
 import { createInterview } from "../stores/interviews";
 import { createPatient } from "../stores/patients";
-import { throwingSynthesizer } from "../test-synthesizer";
+import { throwingSynthesizer, until } from "../test-synthesizer";
 
 const CREATED = new Date("2026-12-28T10:00:00.000Z");
 const EXPIRES = new Date("2027-01-04T10:00:00.000Z");
@@ -22,15 +23,26 @@ let now: Date;
 let app: ReturnType<typeof createApp>;
 let interview: Interview;
 let secrets: string[];
+/** Every recording the transcriber was given, and what it does with the next one. */
+let recordings: Blob[];
+let hear: () => Promise<string>;
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "public-"));
   db = openDatabase(":memory:");
   now = CREATED;
-  secrets = ["Zbigniew", "Brzeczyszczykiewicz"];
+  secrets = ["Zbigniew", "Brzeczyszczykiewicz", "Kardiolog"];
+  recordings = [];
+  hear = async () => "heard";
   app = createApp({
     db,
     synthesizer: throwingSynthesizer,
+    transcriber: {
+      transcribe(recording) {
+        recordings.push(recording);
+        return hear();
+      },
+    },
     publicBaseUrl: "https://intake.example",
     audioDir: folder,
     now: () => now,
@@ -81,6 +93,13 @@ const audio = (number: number, token = interview.token) =>
   request(`${token}/questions/${interview.questions[number - 1]}/audio`);
 const answer = (number: number, text = `answer ${number}`, token = interview.token) =>
   post(`${token}/questions/${interview.questions[number - 1]}/answer`, { method: "text", text });
+const record = (number = 1, init: RequestInit = {}, token = interview.token) =>
+  request(`${token}/questions/${interview.questions[number - 1]}/transcriptions`, {
+    method: "POST",
+    headers: { "Content-Type": "audio/webm;codecs=opus" },
+    body: "recording",
+    ...init,
+  });
 
 async function expectState(response: Response, state: PublicInterview) {
   expect(response.status).toBe(200);
@@ -268,6 +287,7 @@ test.each([
   ["starting", () => start()],
   ["fetching audio", () => audio(1)],
   ["answering", () => answer(1)],
+  ["transcribing", () => record()],
 ])("expires before %s", async (_, call) => {
   now = EXPIRES;
 
@@ -314,6 +334,7 @@ test("answers 404 for an unknown token", async () => {
   await expectError(await start(CONSENT_VERSION, "missing"), 404, "not_found");
   await expectError(await audio(1, "missing"), 404, "not_found");
   await expectError(await answer(1, "a", "missing"), 404, "not_found");
+  await expectError(await record(1, {}, "missing"), 404, "not_found");
 });
 
 test("answers 404 for a question of another interview", async () => {
@@ -324,6 +345,9 @@ test("answers 404 for a question of another interview", async () => {
 
   await expectError(await request(`${foreign}/audio`), 404, "not_found");
   await expectError(await post(`${foreign}/answer`, { method: "text", text: "a" }), 404, "not_found");
+  const headers = { "Content-Type": "audio/mp4" };
+  await expectError(await request(`${foreign}/transcriptions`, { method: "POST", headers, body: "a" }), 404, "not_found");
+  expect(recordings).toEqual([]);
   expect(answers()).toEqual([]);
 });
 
@@ -334,6 +358,8 @@ test.each(["preparing", "preparation_failed"] as const)("answers 404 for a %s in
   await expectError(await start(), 404, "not_found");
   await expectError(await audio(1), 404, "not_found");
   await expectError(await answer(1), 404, "not_found");
+  await expectError(await record(), 404, "not_found");
+  expect(recordings).toEqual([]);
 });
 
 test("refuses a change from another website", async () => {
@@ -344,4 +370,280 @@ test("refuses a change from another website", async () => {
   });
 
   await expectError(response, 403, "cross_site_request");
+});
+
+const MAX_RECORDING = 10_485_760;
+
+const speak = (number: number, text: string) =>
+  post(`${interview.token}/questions/${interview.questions[number - 1]}/answer`, { method: "voice", text });
+
+function transcription(number = 1) {
+  return db
+    .query<{ transcript: string | null; failedAttempts: number }, [string]>(
+      `SELECT pending_transcript AS transcript, failed_attempts AS failedAttempts
+       FROM interview_questions WHERE id = ?`,
+    )
+    .get(interview.questions[number - 1]!);
+}
+
+async function expectHeard(response: Response, text: string) {
+  expect(response.status).toBe(200);
+  expect(await response.json()).toStrictEqual({ text });
+}
+
+/** The transcriber waits until the test settles the returned promise. */
+function holdTranscription() {
+  const held = Promise.withResolvers<string>();
+  hear = () => held.promise;
+  return held;
+}
+
+/** A body of unknown length. `beforeRead` runs once the server asks for it. */
+function streamed(bytes: Uint8Array<ArrayBuffer>, beforeRead: () => unknown = () => {}) {
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        await beforeRead();
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
+
+const cancel = () => app.request(`/api/interviews/${interview.id}/cancel`, { method: "POST" });
+
+async function silenced(run: (logged: () => string) => Promise<void>) {
+  const consoleError = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await run(() => Bun.inspect(consoleError.mock.calls));
+  } finally {
+    consoleError.mockRestore();
+  }
+}
+
+test("transcribes a recording and accepts exactly that text as the spoken answer", async () => {
+  await start();
+
+  const response = await record();
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  await expectHeard(response, "heard");
+
+  expect(recordings).toHaveLength(1);
+  expect(await recordings[0]!.text()).toBe("recording");
+  expect(transcription()).toEqual({ transcript: "heard", failedAttempts: 0 });
+  expect(answers()).toEqual([]);
+  await expectState(await view(), asking(1));
+
+  await expectError(await speak(1, "something else"), 409, "transcript_changed");
+  expect(answers()).toEqual([]);
+  await expectState(await speak(1, "heard"), asking(2));
+  expect(answers()).toEqual([{ question: interview.questions[0]!, text: "heard", method: "voice" }]);
+  expect(transcription()).toEqual({ transcript: null, failedAttempts: 0 });
+});
+
+test("refuses a spoken answer without a transcript", async () => {
+  await start();
+
+  await expectError(await speak(1, "heard"), 409, "transcript_changed");
+
+  expect(answers()).toEqual([]);
+});
+
+test("counts a rejected transcript and a silent recording as failed attempts", async () => {
+  await start();
+  const seen: ReturnType<typeof transcription>[] = [];
+  const next = (text: string) => {
+    hear = async () => {
+      seen.push(transcription());
+      return text;
+    };
+    return record();
+  };
+
+  await expectHeard(await next("first"), "first");
+  expect(transcription()).toEqual({ transcript: "first", failedAttempts: 0 });
+  await expectHeard(await next("second"), "second");
+  expect(transcription()).toEqual({ transcript: "second", failedAttempts: 1 });
+  await expectHeard(await next(""), "");
+  expect(transcription()).toEqual({ transcript: null, failedAttempts: 3 });
+
+  // The rejected transcript is gone before the provider is called.
+  expect(seen).toEqual([
+    { transcript: null, failedAttempts: 0 },
+    { transcript: null, failedAttempts: 1 },
+    { transcript: null, failedAttempts: 2 },
+  ]);
+});
+
+test.each([
+  ["a provider error", () => new ProviderError("elevenlabs", "unavailable", 503)],
+  ["any other error", () => new Error(`SPOKEN WORDS ${interview.token}`)],
+])("answers 502 after %s and logs no token or text", async (_, failure) => {
+  await start();
+  hear = () => Promise.reject(failure());
+
+  await silenced(async (logged) => {
+    await expectError(await record(), 502, "transcription_failed");
+
+    expect(logged()).toContain(interview.id);
+    expect(logged()).toContain(failure().name);
+    expect(logged()).not.toContain(interview.token);
+    expect(logged()).not.toContain("SPOKEN WORDS");
+  });
+  expect(transcription()).toEqual({ transcript: null, failedAttempts: 1 });
+
+  hear = async () => "heard";
+  await expectHeard(await record(), "heard");
+  expect(transcription()).toEqual({ transcript: "heard", failedAttempts: 1 });
+});
+
+test("runs one transcription per interview at a time", async () => {
+  await start();
+  const first = interview;
+  const held = holdTranscription();
+  const running = record();
+  await until(() => recordings.length === 1);
+
+  await expectError(await record(), 409, "transcription_in_progress");
+  expect(recordings).toHaveLength(1);
+  expect(transcription()).toEqual({ transcript: null, failedAttempts: 0 });
+
+  interview = addInterview(1);
+  await start();
+  hear = async () => "other";
+  await expectHeard(await record(), "other");
+
+  interview = first;
+  held.resolve("heard");
+  await expectHeard(await running, "heard");
+  await expectHeard(await record(), "other");
+});
+
+const changes: [string, () => unknown, number, string][] = [
+  ["is cancelled", cancel, 409, "interview_closed"],
+  ["expires", () => (now = EXPIRES), 409, "interview_closed"],
+  ["is deleted", deletePatient, 404, "not_found"],
+  ["gets a typed answer", () => answer(1, "typed"), 409, "question_not_current"],
+];
+
+async function deletePatient() {
+  const { id } = db
+    .query<{ id: string }, [string]>("SELECT patient_id AS id FROM interviews WHERE id = ?")
+    .get(interview.id)!;
+  expect((await app.request(`/api/patients/${id}`, { method: "DELETE" })).ok).toBe(true);
+}
+
+test.each(
+  changes.flatMap(([name, change, status, code]) =>
+    (["succeeds", "fails"] as const).map((end) => [name, end, change, status, code] as const),
+  ),
+)("stores nothing when the interview %s before the transcription %s", async (_, end, change, status, code) => {
+  await start();
+  const held = holdTranscription();
+  const running = record();
+  await until(() => recordings.length === 1);
+  await change();
+
+  await silenced(async () => {
+    if (end === "succeeds") held.resolve("too late");
+    else held.reject(new ProviderError("elevenlabs", "timeout"));
+    await expectError(await running, status, code);
+  });
+
+  expect(transcription()).toEqual(code === "not_found" ? null : { transcript: null, failedAttempts: 0 });
+  expect(answers()).toEqual(
+    code === "question_not_current" ? [{ question: interview.questions[0]!, text: "typed", method: "text" }] : [],
+  );
+});
+
+test.each(changes)("sends nothing when the interview %s during the upload", async (_, change, status, code) => {
+  await start();
+
+  await expectError(await record(1, { body: streamed(new Uint8Array(1), change) }), status, code);
+
+  expect(recordings).toEqual([]);
+  expect(transcription()).toEqual(code === "not_found" ? null : { transcript: null, failedAttempts: 0 });
+});
+
+test("refuses the slower of two uploads and lets the faster one finish", async () => {
+  await start();
+  const held = holdTranscription();
+  let running: Promise<Response> | undefined;
+  const beforeRead = async () => {
+    running = record();
+    await until(() => recordings.length === 1);
+  };
+
+  await expectError(await record(1, { body: streamed(new Uint8Array(1), beforeRead) }), 409, "transcription_in_progress");
+  await expectError(await record(), 409, "transcription_in_progress");
+  expect(recordings).toHaveLength(1);
+
+  held.resolve("heard");
+  await expectHeard(await running!, "heard");
+});
+
+test("transcribes only the current question of a started interview", async () => {
+  await expectError(await record(), 409, "interview_not_started");
+  await start();
+  await expectError(await record(2), 409, "question_not_current");
+  await cancel();
+  let read = false;
+  const body = streamed(new Uint8Array(1), () => (read = true));
+  await expectError(await record(1, { body }), 409, "interview_closed");
+
+  expect(read).toBe(false);
+  expect(recordings).toEqual([]);
+});
+
+test.each(["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "Audio/MP4; codecs=mp4a.40.2"])(
+  "passes a recording of type %s on",
+  async (type) => {
+    await start();
+
+    await expectHeard(await record(1, { headers: { "Content-Type": type } }), "heard");
+
+    expect(recordings[0]!.type).toBe(type.toLowerCase());
+  },
+);
+
+test.each<[string, RequestInit, number, string]>([
+  ["text", { headers: { "Content-Type": "text/plain" } }, 415, "unsupported_audio"],
+  ["a type that only starts like audio", { headers: { "Content-Type": "audio/webmx" } }, 415, "unsupported_audio"],
+  ["no type", { headers: {}, body: new Uint8Array(1) }, 415, "unsupported_audio"],
+  ["an empty body", { body: "" }, 400, "invalid_request"],
+  ["no body", { body: undefined }, 400, "invalid_request"],
+  ["one byte too much", { body: new Uint8Array(MAX_RECORDING + 1) }, 413, "payload_too_large"],
+])("refuses %s without costing an attempt or the waiting transcript", async (_, init, status, code) => {
+  await start();
+  await record();
+
+  await expectError(await record(1, init), status, code);
+
+  expect(recordings).toHaveLength(1);
+  expect(transcription()).toEqual({ transcript: "heard", failedAttempts: 0 });
+});
+
+test.each([
+  ["a known length", (bytes: number) => ({ "Content-Length": String(bytes) }), (body: Uint8Array<ArrayBuffer>) => body],
+  ["chunked encoding", () => ({ "Transfer-Encoding": "chunked" }), (body: Uint8Array<ArrayBuffer>) => streamed(body)],
+])("limits a recording to 10 MiB with %s", async (_, headers, body) => {
+  await start();
+  const send = (bytes: number) =>
+    record(1, { headers: { "Content-Type": "audio/mp4", ...headers(bytes) }, body: body(new Uint8Array(bytes)) });
+
+  await expectError(await send(MAX_RECORDING + 1), 413, "payload_too_large");
+  expect(recordings).toEqual([]);
+  await expectHeard(await send(MAX_RECORDING), "heard");
+  expect(recordings[0]!.size).toBe(MAX_RECORDING);
+});
+
+test.each(["answer", "transcriptions/more", "transcriptions/"])("keeps the small limit for %s", async (path) => {
+  await start();
+  const url = `${interview.token}/questions/${interview.questions[0]}/${path}`;
+
+  const response = await request(url, { method: "POST", body: new Uint8Array(262_145) });
+
+  await expectError(response, 413, "payload_too_large");
 });

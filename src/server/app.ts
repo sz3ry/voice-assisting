@@ -1,9 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { Hono } from "hono";
+import { except } from "hono/combine";
 import { HTTPException } from "hono/http-exception";
 import { ApiError, limitBody, noStore, sameSiteGuard } from "./http";
 import { logError } from "./log";
-import type { SpeechSynthesizer } from "./providers/types";
+import type { SpeechSynthesizer, SpeechTranscriber } from "./providers/types";
 import { interviewRoutes } from "./routes/interviews";
 import { patientRoutes } from "./routes/patients";
 import { profileRoutes } from "./routes/profiles";
@@ -12,6 +13,7 @@ import { publicRoutes } from "./routes/public";
 export type AppDeps = {
   db: Database;
   synthesizer: SpeechSynthesizer;
+  transcriber: SpeechTranscriber;
   publicBaseUrl: string;
   audioDir: string;
   now?: () => Date;
@@ -23,10 +25,13 @@ const HTTP_EXCEPTION_CODES: Partial<Record<number, string>> = {
   413: "payload_too_large",
 };
 
+// This route sets its own, higher limit.
+const RECORDING_ROUTE = "/api/public/interviews/:token/questions/:id/transcriptions";
+
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
 
-  app.use("/api/*", noStore, sameSiteGuard(deps.publicBaseUrl), limitBody);
+  app.use("/api/*", noStore, sameSiteGuard(deps.publicBaseUrl), except(RECORDING_ROUTE, limitBody));
 
   app.get("/api/health", (c) => {
     try {

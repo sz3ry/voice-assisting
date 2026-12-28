@@ -4,6 +4,7 @@ import type { Patient } from "../../shared/contract";
 import { createApp } from "../app";
 import { openDatabase } from "../db/database";
 import { throwingSynthesizer as synthesizer } from "../test-synthesizer";
+import { throwingTranscriber as transcriber } from "../test-transcriber";
 
 let db: Database;
 let now: Date;
@@ -12,7 +13,7 @@ let app: ReturnType<typeof createApp>;
 beforeEach(() => {
   db = openDatabase(":memory:");
   now = new Date("2026-03-15T12:00:00.000Z");
-  app = createApp({ db, synthesizer, publicBaseUrl: "http://localhost:3000", audioDir: "unused-audio", now: () => now });
+  app = createApp({ db, synthesizer, transcriber, publicBaseUrl: "http://localhost:3000", audioDir: "unused-audio", now: () => now });
 });
 
 afterEach(() => {

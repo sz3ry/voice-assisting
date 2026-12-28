@@ -7,6 +7,7 @@ import type { InterviewStatus, InterviewSummary, Patient } from "../../shared/co
 import { createApp } from "../app";
 import { openDatabase } from "../db/database";
 import { fakeSynthesizer, until } from "../test-synthesizer";
+import { throwingTranscriber } from "../test-transcriber";
 
 let folder: string;
 let db: Database;
@@ -23,6 +24,7 @@ beforeEach(async () => {
   app = createApp({
     db,
     synthesizer: fake.synthesizer,
+    transcriber: throwingTranscriber,
     publicBaseUrl: "https://intake.example",
     audioDir: folder,
     now: () => now,

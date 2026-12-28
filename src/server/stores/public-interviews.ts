@@ -48,6 +48,23 @@ export function currentQuestion(db: Database, token: string, questionId: string)
   return { interviewId: interview.id, questionId: question.id, audioPath: question.audioPath };
 }
 
+/** Clears the way for a new recording. One made while a transcript is waiting rejects that transcript. */
+export function beginTranscription(db: Database, token: string, questionId: string): void {
+  db.transaction(() => {
+    const question = findCurrentQuestion(db, token, questionId);
+    if (question.pendingTranscript !== null) countFailedAttempt(db, question.id);
+  })();
+}
+
+/** Stores what was heard; `null` means that the provider failed. Throws when the question is no longer current. */
+export function finishTranscription(db: Database, token: string, questionId: string, text: string | null): void {
+  db.transaction(() => {
+    const question = findCurrentQuestion(db, token, questionId);
+    if (text === null || text === "") countFailedAttempt(db, question.id);
+    else db.run("UPDATE interview_questions SET pending_transcript = ? WHERE id = ?", [text, question.id]);
+  })();
+}
+
 /** A repeated answer changes nothing and returns the current state, so a client may safely send it again. */
 export function saveAnswer(
   db: Database,
@@ -108,6 +125,20 @@ function firstPending(db: Database, interviewId: string): Question | null {
        WHERE interview_id = ? AND state = 'pending' ORDER BY position LIMIT 1`,
     )
     .get(interviewId);
+}
+
+function findCurrentQuestion(db: Database, token: string, questionId: string): Question {
+  const interview = findInterview(db, token);
+  const question = findQuestion(db, interview.id, questionId);
+  refuseUnlessCurrent(db, interview, question);
+  return question;
+}
+
+function countFailedAttempt(db: Database, questionId: string): void {
+  db.run(
+    "UPDATE interview_questions SET failed_attempts = failed_attempts + 1, pending_transcript = NULL WHERE id = ?",
+    [questionId],
+  );
 }
 
 function refuseClosed({ status }: Interview): void {
