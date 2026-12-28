@@ -3,7 +3,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { Patient } from "../../shared/contract";
 import { createQueryClient } from "../api";
-import { apiError, fakeApi, json, refetchAll, renderApp, renderWithRouter } from "../test-app";
+import { apiError, fakeApi, json, refetchAll, renderApp } from "../test-app";
 
 afterEach(() => {
   cleanup();
@@ -104,7 +104,7 @@ test("keeps the list and shows one notice when refetches fail", async () => {
   let failing = false;
   fakeApi(() => (failing ? apiError("surprise", 500) : json({ patients: [patient] })));
   const client = createQueryClient();
-  const { user } = renderWithRouter("/patients", client);
+  const user = renderApp("/patients", client);
   await screen.findByText("Anna Nowak");
   expect(screen.queryByRole("alert")).toBeNull();
 

@@ -3,7 +3,7 @@ import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { spyOn } from "bun:test";
-import { createMemoryRouter, Outlet, RouterProvider, useLocation } from "react-router";
+import { createMemoryRouter, Outlet, RouterProvider, useLocation, useNavigate } from "react-router";
 import { createQueryClient } from "./api";
 import { routes } from "./app";
 
@@ -31,23 +31,23 @@ export function fakeApi(handler: (call: ApiCall) => Response | Promise<Response>
   return calls;
 }
 
-function WithCurrentPath() {
+function WithTestControls() {
+  const navigate = useNavigate();
+
   return (
     <>
       <Outlet />
       <span data-testid="path">{useLocation().pathname}</span>
+      {/* Stands for the back button of the browser. */}
+      <button data-testid="back" onClick={() => navigate(-1)} />
     </>
   );
 }
 
-export function renderApp(path: string) {
-  return renderWithRouter(path).user;
-}
-
-/** For tests that need the history (the last of `paths` is open) or a cache that is already filled. */
-export function renderWithRouter(paths: string | string[], client: QueryClient = createQueryClient()) {
+/** Opens the last of `paths`; the ones before it are the history. */
+export function renderApp(paths: string | string[], client: QueryClient = createQueryClient()) {
   const user = userEvent.setup();
-  const router = createMemoryRouter([{ element: <WithCurrentPath />, children: routes }], {
+  const router = createMemoryRouter([{ element: <WithTestControls />, children: routes }], {
     initialEntries: [paths].flat(),
   });
   render(
@@ -55,7 +55,7 @@ export function renderWithRouter(paths: string | string[], client: QueryClient =
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { user, router };
+  return user;
 }
 
 /** Repeats every query and waits until the page has rendered the outcome. */

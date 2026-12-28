@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, expect, mock, test } from "bun:test";
 import type { Profile } from "../../shared/contract";
 import { createQueryClient } from "../api";
-import { apiError, fakeApi, json, refetchAll, renderApp, renderWithRouter } from "../test-app";
+import { apiError, fakeApi, json, refetchAll, renderApp } from "../test-app";
 
 afterEach(() => {
   cleanup();
@@ -201,7 +201,7 @@ const withQuestions = (count: number): Profile => ({
 test("edits the current questions, not those of an old cache", async () => {
   const answered = Promise.withResolvers<Response>();
   fakeApi(() => answered.promise);
-  renderWithRouter("/profiles/a", oldCache([withQuestions(7)]));
+  renderApp("/profiles/a", oldCache([withQuestions(7)]));
 
   expect(screen.getByRole("status").textContent).toBe("Wczytywanie…");
   expect(screen.queryByLabelText("Pytanie 1")).toBeNull();
@@ -214,7 +214,7 @@ test("edits the current questions, not those of an old cache", async () => {
 test("offers another try instead of old questions when they cannot be refreshed", async () => {
   let failing = true;
   fakeApi(() => (failing ? apiError("surprise", 500) : json({ profiles: [withQuestions(8)] })));
-  const { user } = renderWithRouter("/profiles/a", oldCache([withQuestions(7)]));
+  const user = renderApp("/profiles/a", oldCache([withQuestions(7)]));
 
   const retry = await screen.findByRole("button", { name: "Spróbuj ponownie" });
   expect(screen.queryByLabelText("Pytanie 1")).toBeNull();
@@ -233,7 +233,7 @@ test.each([
   let reply = () => json({ profiles: [profile] });
   const calls = fakeApi(() => reply());
   const client = createQueryClient();
-  const { user } = renderWithRouter("/profiles/a", client);
+  const user = renderApp("/profiles/a", client);
   await user.type(await screen.findByLabelText("Pytanie 1"), " Dopisek");
   const field = question(1);
 
@@ -268,16 +268,16 @@ test("asks before leaving with changes and keeps them on refusal", async () => {
 
 test("asks before the back button drops changes", async () => {
   fakeProfiles([profile]);
-  const { user, router } = renderWithRouter(["/profiles", "/profiles/a"]);
+  const user = renderApp(["/profiles", "/profiles/a"]);
   await user.type(await screen.findByLabelText("Nazwa profilu"), " 2");
 
-  act(() => void router.navigate(-1));
+  await user.click(screen.getByTestId("back"));
   await screen.findByRole("alertdialog");
   await user.click(answer("Wróć do edycji"));
   expect(path()).toBe("/profiles/a");
   expect(nameField().value).toBe("Internista 2");
 
-  act(() => void router.navigate(-1));
+  await user.click(screen.getByTestId("back"));
   await screen.findByRole("alertdialog");
   await user.click(answer("Porzuć zmiany"));
   await waitFor(() => expect(path()).toBe("/profiles"));

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, expect, mock, test } from "bun:test";
 import type { InterviewSummary, Patient, Profile } from "../../shared/contract";
 import { createQueryClient } from "../api";
-import { apiError, fakeApi, json, refetchAll, renderApp, renderWithRouter } from "../test-app";
+import { apiError, fakeApi, json, refetchAll, renderApp } from "../test-app";
 
 afterEach(() => {
   cleanup();
@@ -192,7 +192,7 @@ const answerWith = (profileAnswer: () => Response | Promise<Response>, patientLi
 test("offers the current profiles, not those of an old cache", async () => {
   const answered = Promise.withResolvers<Response>();
   answerWith(() => answered.promise);
-  const { user } = renderWithRouter("/patients/p1/interviews/new", oldCache());
+  const user = renderApp("/patients/p1/interviews/new", oldCache());
   await screen.findByText("Pacjent: Anna Nowak");
   expect(screen.queryByLabelText("Profil pytań")).toBeNull();
 
@@ -204,7 +204,7 @@ test("offers the current profiles, not those of an old cache", async () => {
 
 test("offers another try instead of old profiles when they cannot be refreshed", async () => {
   answerWith(() => apiError("surprise", 500));
-  renderWithRouter("/patients/p1/interviews/new", oldCache());
+  renderApp("/patients/p1/interviews/new", oldCache());
 
   await screen.findByRole("button", { name: "Spróbuj ponownie" });
   expect(screen.queryByLabelText("Profil pytań")).toBeNull();
@@ -217,7 +217,7 @@ test.each([
 ])("keeps the draft during a refetch %s", async (_name, refetched, patientList) => {
   answerWith(() => json({ profiles }));
   const client = createQueryClient();
-  const { user } = renderWithRouter("/patients/p1/interviews/new", client);
+  const user = renderApp("/patients/p1/interviews/new", client);
   await user.selectOptions(await screen.findByLabelText("Profil pytań"), "a");
   await user.type(question(1), " Mocno?");
   const field = question(1);

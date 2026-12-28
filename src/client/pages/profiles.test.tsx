@@ -3,7 +3,7 @@ import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 import type { Profile } from "../../shared/contract";
 import { createQueryClient } from "../api";
-import { apiError, fakeApi, json, refetchAll, renderApp, renderWithRouter } from "../test-app";
+import { apiError, fakeApi, json, refetchAll, renderApp } from "../test-app";
 
 afterEach(() => {
   cleanup();
@@ -74,7 +74,7 @@ test("keeps the list and shows a notice when a refetch fails", async () => {
   let failing = false;
   fakeApi(() => (failing ? apiError("surprise", 500) : json({ profiles: [profile] })));
   const client = createQueryClient();
-  renderWithRouter("/profiles", client);
+  renderApp("/profiles", client);
   await screen.findByText("Internista");
 
   failing = true;
