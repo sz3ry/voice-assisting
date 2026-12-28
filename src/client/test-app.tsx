@@ -1,11 +1,11 @@
 /** Test helpers: the real routes over a faked `fetch`. Import only from tests. */
-import { QueryClientProvider } from "@tanstack/react-query";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { spyOn } from "bun:test";
-import { MemoryRouter, useLocation } from "react-router";
+import { createMemoryRouter, Outlet, RouterProvider, useLocation } from "react-router";
 import { createQueryClient } from "./api";
-import { AppRoutes } from "./app";
+import { routes } from "./app";
 
 export type ApiCall = { method: string; path: string; body: unknown };
 
@@ -31,19 +31,29 @@ export function fakeApi(handler: (call: ApiCall) => Response | Promise<Response>
   return calls;
 }
 
-function CurrentPath() {
-  return <span data-testid="path">{useLocation().pathname}</span>;
+function WithCurrentPath() {
+  return (
+    <>
+      <Outlet />
+      <span data-testid="path">{useLocation().pathname}</span>
+    </>
+  );
 }
 
 export function renderApp(path: string) {
+  return renderWithRouter(path).user;
+}
+
+/** For tests that need the history (the last of `paths` is open) or a cache that is already filled. */
+export function renderWithRouter(paths: string | string[], client: QueryClient = createQueryClient()) {
   const user = userEvent.setup();
+  const router = createMemoryRouter([{ element: <WithCurrentPath />, children: routes }], {
+    initialEntries: [paths].flat(),
+  });
   render(
-    <QueryClientProvider client={createQueryClient()}>
-      <MemoryRouter initialEntries={[path]}>
-        <AppRoutes />
-        <CurrentPath />
-      </MemoryRouter>
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return user;
+  return { user, router };
 }
