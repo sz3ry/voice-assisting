@@ -30,3 +30,12 @@ The health check is at `GET /api/health`.
 bun test
 bun check
 ```
+
+## Provider check
+
+```bash
+bun run smoke:providers
+```
+
+Calls ElevenLabs and Groq for real with a fixed, invented sentence. It uses paid API credit.
+The tests never call the providers.
