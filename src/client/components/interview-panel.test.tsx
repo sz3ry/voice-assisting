@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
-import type { InterviewStatus, InterviewSummary, Patient } from "../../shared/contract";
+import type { InterviewAnswers, InterviewStatus, InterviewSummary, Patient } from "../../shared/contract";
 import { apiError, fakeApi, json, renderApp } from "../test-app";
 
 const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
@@ -39,10 +39,18 @@ const patient = (...interviews: InterviewSummary[]): Patient => ({
   interviews,
 });
 
+const answersOf = (interview: InterviewSummary): InterviewAnswers => ({
+  patientName: "Anna Nowak",
+  interview,
+  questions: [{ id: "q1", text: "Co dolega?", answer: { text: "Kaszel", method: "voice" } }],
+});
+
 async function openList(...interviews: InterviewSummary[]) {
   const calls = fakeApi(({ method, path }) => {
     if (method !== "GET") return json(interview("cancelled"));
-    return path === "/api/profiles" ? json({ profiles: [] }) : json({ patients: [patient(...interviews)] });
+    if (path === "/api/profiles") return json({ profiles: [] });
+    if (path.endsWith("/answers")) return json(answersOf(interviews[0]!));
+    return json({ patients: [patient(...interviews)] });
   });
   const user = renderApp("/patients");
   await screen.findByText("Anna Nowak");
@@ -280,6 +288,7 @@ test.each<InterviewStatus>(["in_progress", "completed", "expired", "cancelled"])
     await user.click(answersLink()!);
 
     expect(screen.getByTestId("path").textContent).toBe("/interviews/i1/report");
+    expect(await screen.findByText("Kaszel")).toBeDefined();
   },
 );
 
