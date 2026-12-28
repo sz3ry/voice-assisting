@@ -122,7 +122,16 @@
     "cancelTitle": "Anulować wywiad pacjenta {{name}}?",
     "cancelDescription": "Link do wywiadu przestanie działać.",
     "keep": "Wróć",
-    "earlier": "Wcześniejsze wywiady"
+    "earlier": "Wcześniejsze wywiady",
+    "answers": "Odpowiedzi",
+    "answersOf": "Odpowiedzi: wywiad z {{date}}, {{profile}}"
+  },
+  "answers": {
+    "title": "Odpowiedzi",
+    "none": "Brak odpowiedzi",
+    "typed": "Odpowiedź wpisana",
+    "notFound": "Nie ma takiego wywiadu",
+    "back": "Wróć do pacjentów"
   },
   "newInterview": {
     "title": "Nowy wywiad",

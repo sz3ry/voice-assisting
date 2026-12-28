@@ -1,5 +1,6 @@
 import { afterEach, expect, mock, test } from "bun:test";
-import { apiRequest, ApiRequestError, errorMessage } from "./api";
+import type { InterviewAnswers, InterviewStatus, Patient } from "../shared/contract";
+import { answersRefetchInterval, apiRequest, ApiRequestError, errorMessage, patientsRefetchInterval } from "./api";
 import { apiError, fakeApi, json } from "./test-app";
 
 afterEach(() => mock.restore());
@@ -69,4 +70,35 @@ test("falls back to the general message", () => {
   for (const error of [new ApiRequestError("unknown"), new ApiRequestError("constructor"), new Error(), null]) {
     expect(errorMessage(error)).toBe("Coś poszło nie tak. Spróbuj ponownie.");
   }
+});
+
+const patientsWith = (...statuses: InterviewStatus[]) =>
+  [{ interviews: [] }, { interviews: statuses.map((status) => ({ status })) }] as unknown as Patient[];
+
+test.each<[InterviewStatus[], number | false]>([
+  [["preparing"], 2000],
+  [["ready", "preparing"], 2000],
+  [["ready"], 10_000],
+  [["completed", "in_progress"], 10_000],
+  [["completed", "expired", "cancelled", "preparation_failed"], false],
+  [[], false],
+])("refetches the patients with the interviews %j every %s ms", (statuses, interval) => {
+  expect(patientsRefetchInterval(patientsWith(...statuses))).toBe(interval);
+});
+
+test("does not refetch patients or answers that never arrived", () => {
+  expect(patientsRefetchInterval(undefined)).toBe(false);
+  expect(answersRefetchInterval(undefined)).toBe(false);
+});
+
+test.each<[InterviewStatus, number | false]>([
+  ["preparing", 10_000],
+  ["ready", 10_000],
+  ["in_progress", 10_000],
+  ["preparation_failed", 10_000],
+  ["completed", false],
+  ["expired", false],
+  ["cancelled", false],
+])("refetches the answers of a %s interview every %s ms", (status, interval) => {
+  expect(answersRefetchInterval({ interview: { status } } as InterviewAnswers)).toBe(interval);
 });

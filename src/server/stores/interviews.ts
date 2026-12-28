@@ -1,5 +1,11 @@
 import { type Database, SQLiteError } from "bun:sqlite";
-import type { InterviewInput, InterviewStatus, InterviewSummary } from "../../shared/contract";
+import type {
+  AnswerInput,
+  InterviewAnswers,
+  InterviewInput,
+  InterviewStatus,
+  InterviewSummary,
+} from "../../shared/contract";
 import { ApiError } from "../http";
 
 export const INTERVIEW_LIFETIME_MS = 604_800_000;
@@ -23,9 +29,31 @@ export function interviewsByPatient(db: Database, publicBaseUrl: string): Map<st
 }
 
 export function getInterview(db: Database, publicBaseUrl: string, id: string): InterviewSummary {
-  const [found] = selectSummaries(db, publicBaseUrl, id);
-  if (!found) throw new ApiError(404, "not_found");
-  return found.summary;
+  return findInterview(db, publicBaseUrl, id).summary;
+}
+
+/** Every question with its approved answer, whatever became of the interview. */
+export function getAnswers(db: Database, publicBaseUrl: string, id: string): InterviewAnswers {
+  const { patientId, summary } = findInterview(db, publicBaseUrl, id);
+  const { firstName, lastName } = db
+    .query<{ firstName: string; lastName: string }, [string]>(
+      "SELECT first_name AS firstName, last_name AS lastName FROM patients WHERE id = ?",
+    )
+    .get(patientId)!;
+  const questions = db
+    .query<{ id: string; text: string; answer: string | null; method: AnswerInput["method"] | null }, [string]>(
+      `SELECT q.id, q.text, a.text AS answer, a.method
+       FROM interview_questions q LEFT JOIN answers a ON a.question_id = q.id
+       WHERE q.interview_id = ?
+       ORDER BY q.position`,
+    )
+    .all(id)
+    .map(({ id, text, answer, method }) => ({
+      id,
+      text,
+      answer: answer === null ? null : { text: answer, method: method! },
+    }));
+  return { patientName: `${firstName} ${lastName}`, interview: summary, questions };
 }
 
 /** Returns the id of the new interview, which holds its own copy of the questions. */
@@ -89,13 +117,20 @@ export function failInterruptedPreparations(db: Database): void {
   db.run("UPDATE interviews SET status = 'preparation_failed' WHERE status = 'preparing'");
 }
 
+function findInterview(db: Database, publicBaseUrl: string, id: string) {
+  const [found] = selectSummaries(db, publicBaseUrl, id);
+  if (!found) throw new ApiError(404, "not_found");
+  return found;
+}
+
 function selectSummaries(db: Database, publicBaseUrl: string, id: string | null) {
   return db
     .query<SummaryRow, [string | null]>(
       `SELECT i.id, i.patient_id AS patientId, i.profile_name AS profileName, i.token, i.status,
          i.created_at AS createdAt, i.expires_at AS expiresAt,
-         COUNT(q.id) AS questionCount, COUNT(q.audio_path) AS audioCount
+         COUNT(q.id) AS questionCount, COUNT(q.audio_path) AS audioCount, COUNT(a.id) AS answerCount
        FROM interviews i LEFT JOIN interview_questions q ON q.interview_id = i.id
+       LEFT JOIN answers a ON a.question_id = q.id
        WHERE ?1 IS NULL OR i.id = ?1
        GROUP BY i.id
        ORDER BY i.created_at DESC, i.rowid DESC`,

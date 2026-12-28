@@ -1,7 +1,9 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type {
+  InterviewAnswers,
   InterviewInput,
+  InterviewStatus,
   InterviewSummary,
   Patient,
   PatientInput,
@@ -89,16 +91,40 @@ const patientsKey = ["patients"];
 const profilesKey = ["profiles"];
 
 const PREPARING_REFETCH_MS = 2000;
+// Answers arrive as the patient gives them.
+const ANSWERING_REFETCH_MS = 10_000;
+
+export function patientsRefetchInterval(patients: Patient[] | undefined): number | false {
+  const some = (...statuses: InterviewStatus[]) =>
+    patients?.some(({ interviews }) => interviews.some(({ status }) => statuses.includes(status)));
+  if (some("preparing")) return PREPARING_REFETCH_MS;
+  return some("ready", "in_progress") ? ANSWERING_REFETCH_MS : false;
+}
+
+const OVER: readonly InterviewStatus[] = ["completed", "expired", "cancelled"];
+
+/** Whether an interview is over: nothing about it changes any more. */
+export function isOver(status: InterviewStatus): boolean {
+  return OVER.includes(status);
+}
+
+export function answersRefetchInterval(data: InterviewAnswers | undefined): number | false {
+  return data && !isOver(data.interview.status) ? ANSWERING_REFETCH_MS : false;
+}
 
 export function usePatients() {
   return useQuery({
     queryKey: patientsKey,
     queryFn: async () => (await apiRequest<{ patients: Patient[] }>("/api/patients")).patients,
-    // Only the preparation of the voice moves on its own.
-    refetchInterval: ({ state }) =>
-      state.data?.some((patient) => patient.interviews.some((interview) => interview.status === "preparing"))
-        ? PREPARING_REFETCH_MS
-        : false,
+    refetchInterval: ({ state }) => patientsRefetchInterval(state.data),
+  });
+}
+
+export function useAnswers(id: string) {
+  return useQuery({
+    queryKey: ["interviews", id, "answers"],
+    queryFn: () => apiRequest<InterviewAnswers>(`/api/interviews/${id}/answers`),
+    refetchInterval: ({ state }) => answersRefetchInterval(state.data),
   });
 }
 

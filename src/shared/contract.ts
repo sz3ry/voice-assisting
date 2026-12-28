@@ -32,6 +32,7 @@ export type InterviewSummary = {
   link: string | null;
   questionCount: number;
   audioCount: number;
+  answerCount: number;
 };
 
 /** `interviews` are ordered newest first. */
@@ -43,6 +44,13 @@ export type ProfileInput = { name: string; questions: QuestionInput[] };
 export type Profile = ProfileInput & { id: string };
 
 export type InterviewInput = { profileName: string; questions: QuestionInput[] };
+
+/** The operator's view. `questions` are in the order they are asked. */
+export type InterviewAnswers = {
+  patientName: string;
+  interview: InterviewSummary;
+  questions: { id: string; text: string; answer: { text: string; method: AnswerInput["method"] } | null }[];
+};
 
 /** `number` starts at 1. */
 export type PublicQuestion = { id: string; number: number; text: string; failedAttempts: number };

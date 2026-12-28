@@ -2,7 +2,15 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import type { InterviewStatus } from "../../shared/contract";
 import { openDatabase } from "../db/database";
-import { createInterview, expireOverdue, failInterruptedPreparations, INTERVIEW_LIFETIME_MS } from "./interviews";
+import { ApiError } from "../http";
+import {
+  createInterview,
+  expireOverdue,
+  failInterruptedPreparations,
+  getAnswers,
+  getInterview,
+  INTERVIEW_LIFETIME_MS,
+} from "./interviews";
 import { createPatient } from "./patients";
 
 const NOW = new Date("2026-12-28T10:00:00.000Z");
@@ -79,4 +87,66 @@ test("fails only the preparations that were interrupted", () => {
   for (const row of rows()) {
     expect(row.status).toBe(row.before === "preparing" ? "preparation_failed" : row.before);
   }
+});
+
+const BASE = "https://intake.example";
+
+/** A new interview with the questions A, B and C. */
+function addInterview() {
+  const patient = createPatient(db, { firstName: "Anna", lastName: "Nowak", birthDate: null }, NOW);
+  const questions = ["A", "B", "C"].map((text) => ({ text, alwaysAsk: false }));
+  const id = createInterview(db, patient.id, { profileName: "Kardiolog", questions }, NOW);
+  return id;
+}
+
+function answer(interviewId: string, question: string, text: string, method: "voice" | "text") {
+  db.run(
+    `INSERT INTO answers (id, question_id, text, method, created_at)
+     SELECT ?, id, ?, ?, ? FROM interview_questions WHERE interview_id = ? AND text = ?`,
+    [crypto.randomUUID(), text, method, NOW.toISOString(), interviewId, question],
+  );
+}
+
+test("counts the answers next to the questions and the audio", () => {
+  const id = addInterview();
+  addInterview();
+  db.run("UPDATE interview_questions SET audio_path = text WHERE text <> 'C'");
+  const counts = () => {
+    const { questionCount, audioCount, answerCount } = getInterview(db, BASE, id);
+    return { questionCount, audioCount, answerCount };
+  };
+
+  expect(counts()).toEqual({ questionCount: 3, audioCount: 2, answerCount: 0 });
+
+  answer(id, "A", "Tak", "voice");
+  answer(id, "B", "Nie", "text");
+
+  expect(counts()).toEqual({ questionCount: 3, audioCount: 2, answerCount: 2 });
+});
+
+test.each(["in_progress", "expired", "cancelled"] as const)(
+  "lists every question of a %s interview in order, with the approved answers",
+  (status) => {
+    const id = addInterview();
+    // Asked in another order than inserted.
+    db.run("UPDATE interview_questions SET position = 9 WHERE text = 'A'");
+    answer(id, "A", "Tak,\nod wczoraj", "voice");
+    answer(id, "B", "Nie", "text");
+    db.run("UPDATE interview_questions SET pending_transcript = 'not approved' WHERE text = 'C'");
+    db.run("UPDATE interviews SET status = ?", [status]);
+
+    expect(getAnswers(db, BASE, id)).toStrictEqual({
+      patientName: "Anna Nowak",
+      interview: getInterview(db, BASE, id),
+      questions: [
+        { id: expect.any(String), text: "B", answer: { text: "Nie", method: "text" } },
+        { id: expect.any(String), text: "C", answer: null },
+        { id: expect.any(String), text: "A", answer: { text: "Tak,\nod wczoraj", method: "voice" } },
+      ],
+    });
+  },
+);
+
+test("has no answers of an unknown interview", () => {
+  expect(() => getAnswers(db, BASE, "missing")).toThrow(new ApiError(404, "not_found"));
 });

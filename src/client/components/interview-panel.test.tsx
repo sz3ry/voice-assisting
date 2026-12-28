@@ -26,6 +26,7 @@ function interview(status: InterviewStatus, change: Partial<InterviewSummary> = 
     link: status === "ready" || status === "in_progress" ? link : null,
     questionCount: 7,
     audioCount: status === "preparing" ? 3 : 7,
+    answerCount: 0,
     ...change,
   };
 }
@@ -265,4 +266,46 @@ test("refetches every 2 s only while some interview is preparing", async () => {
   await screen.findByText("Link gotowy");
   expect(calls).toHaveLength(2);
   expect(timers.size).toBe(0);
+});
+
+const answersLink = () => screen.queryByRole<HTMLAnchorElement>("link", { name: "Odpowiedzi" });
+
+test.each<InterviewStatus>(["in_progress", "completed", "expired", "cancelled"])(
+  "links to the answers of a %s interview once there is one",
+  async (status) => {
+    const { user } = await openList(interview(status, { answerCount: 1 }));
+
+    // Each card keeps one main action.
+    expect(answersLink()!.getAttribute("data-variant")).toBe("outline");
+    await user.click(answersLink()!);
+
+    expect(screen.getByTestId("path").textContent).toBe("/interviews/i1/report");
+  },
+);
+
+test.each<InterviewStatus>(["preparing", "ready", "completed"])(
+  "has no link to the answers of a %s interview without any",
+  async (status) => {
+    await openList(interview(status), interview("expired", { id: "i0" }));
+
+    expect(screen.queryByRole("link", { name: /^Odpowiedzi/ })).toBeNull();
+  },
+);
+
+test("links to the answers of earlier interviews under names that tell them apart", async () => {
+  const earlier = (id: string, createdAt: string) => interview("expired", { id, createdAt, answerCount: 2 });
+  const { user } = await openList(
+    interview("ready"),
+    earlier("i2", "2026-12-01T10:00:00.000Z"),
+    earlier("i0", "2026-12-01T09:00:00.000Z"),
+    interview("cancelled", { id: "i3", createdAt: "2026-11-01T10:00:00.000Z" }),
+  );
+  await user.click(screen.getByText("Wcześniejsze wywiady"));
+
+  const links = screen.getAllByRole("link", { name: /^Odpowiedzi/ });
+  expect(links.map((item) => [item.textContent, item.getAttribute("aria-label"), item.getAttribute("href")])).toEqual([
+    ["Odpowiedzi", "Odpowiedzi: wywiad z 1.12.2026, 11:00, Internista", "/interviews/i2/report"],
+    ["Odpowiedzi", "Odpowiedzi: wywiad z 1.12.2026, 10:00, Internista", "/interviews/i0/report"],
+  ]);
+  expect(links[0]!.className).toContain("min-h-11");
 });

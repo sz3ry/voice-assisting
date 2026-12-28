@@ -101,6 +101,7 @@ test("summarizes interviews newest first, with question and audio counts", () =>
       link: null,
       questionCount: 3,
       audioCount: 2,
+      answerCount: 0,
     },
     {
       id: "old",
@@ -111,6 +112,7 @@ test("summarizes interviews newest first, with question and audio counts", () =>
       link: null,
       questionCount: 0,
       audioCount: 0,
+      answerCount: 0,
     },
   ]);
 });

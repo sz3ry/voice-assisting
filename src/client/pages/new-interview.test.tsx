@@ -34,6 +34,7 @@ const created: InterviewSummary = {
   link: null,
   questionCount: 2,
   audioCount: 0,
+  answerCount: 0,
 };
 
 const select = () => screen.getByLabelText<HTMLSelectElement>("Profil pytań");

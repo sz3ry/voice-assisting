@@ -8,6 +8,7 @@ import {
   cancelInterview,
   createInterview,
   expireOverdue,
+  getAnswers,
   getInterview,
   restartPreparation,
 } from "../stores/interviews";
@@ -36,6 +37,11 @@ export function interviewRoutes(deps: AppDeps): Hono {
   routes.get("/interviews/:id", (c) => {
     expireOverdue(db, now());
     return c.json(summary(c.req.param("id")));
+  });
+
+  routes.get("/interviews/:id/answers", (c) => {
+    expireOverdue(db, now());
+    return c.json(getAnswers(db, publicBaseUrl, c.req.param("id")));
   });
 
   routes.post("/interviews/:id/cancel", (c) => {

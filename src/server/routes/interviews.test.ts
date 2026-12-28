@@ -92,6 +92,7 @@ test("creates a preparing interview without waiting for the audio", async () => 
     link: null,
     questionCount: 1,
     audioCount: 0,
+    answerCount: 0,
   });
   expect(fake.calls.map((call) => call.text)).toEqual(["A"]);
   expect(await read(interview.id)).toStrictEqual(interview);
@@ -145,6 +146,7 @@ test.each([
 test("answers 404 for unknown ids", async () => {
   await expectError(await create(valid, "missing"), 404, "not_found");
   await expectError(await app.request("/api/interviews/missing"), 404, "not_found");
+  await expectError(await app.request("/api/interviews/missing/answers"), 404, "not_found");
   await expectError(await post("/api/interviews/missing/cancel"), 404, "not_found");
   await expectError(await post("/api/interviews/missing/retry-audio"), 404, "not_found");
   expect(db.query("SELECT COUNT(*) AS count FROM interviews").get()).toEqual({ count: 0 });
@@ -198,8 +200,22 @@ test("expires an interview for every route, exactly at the expiry time", async (
   expect((await create()).status).toBe(201);
 });
 
+test("returns the answers of an interview", async () => {
+  const interview = await add();
+
+  const response = await app.request(`/api/interviews/${interview.id}/answers`);
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toStrictEqual({
+    patientName: "Jan Kowalski",
+    interview,
+    questions: [{ id: expect.any(String), text: "A", answer: null }],
+  });
+});
+
 test.each([
   ["reading", "GET", ""],
+  ["reading the answers", "GET", "/answers"],
   ["cancelling", "POST", "/cancel"],
   ["retrying", "POST", "/retry-audio"],
 ])("expires before %s", async (_, method, suffix) => {

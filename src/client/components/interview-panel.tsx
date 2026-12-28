@@ -1,8 +1,8 @@
-import { Copy, Link2, RotateCcw } from "lucide-react";
+import { Copy, FileText, Link2, RotateCcw } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { errorMessage, useCancelInterview, useRetryAudio } from "@/api";
+import { errorMessage, isOver, useCancelInterview, useRetryAudio } from "@/api";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,14 +25,13 @@ function warsawParts(timestamp: string) {
   return { date: `${Number(parts.day)}.${parts.month}.${parts.year}`, time: `${parts.hour}:${parts.minute}` };
 }
 
-function useStatusLabel() {
+export function useStatusLabel() {
   const { t } = useTranslation();
   return (interview: InterviewSummary) =>
     t(`interview.status.${interview.status}`, { done: interview.audioCount, total: interview.questionCount });
 }
 
 const ACTIVE: readonly InterviewStatus[] = ["preparing", "ready", "in_progress"];
-const OVER: readonly InterviewStatus[] = ["completed", "expired", "cancelled"];
 
 /** The active interview of a patient, or else the newest, with what can be done with it, and the other ones. */
 export function InterviewPanel({ patient }: { patient: Patient }) {
@@ -41,7 +40,7 @@ export function InterviewPanel({ patient }: { patient: Patient }) {
   const { interviews } = patient;
   const current = interviews.find(({ status }) => ACTIVE.includes(status)) ?? interviews[0];
   const earlier = interviews.filter((interview) => interview !== current);
-  const over = !current || OVER.includes(current.status);
+  const over = !current || isOver(current.status);
 
   return (
     <div className="flex flex-col gap-3">
@@ -51,6 +50,14 @@ export function InterviewPanel({ patient }: { patient: Patient }) {
       >
         {current ? statusLabel(current) : t("interview.status.none")}
       </Badge>
+      {current && current.answerCount > 0 && (
+        <Button variant="outline" asChild>
+          <Link to={answersPath(current)}>
+            <FileText aria-hidden="true" />
+            {t("interview.answers")}
+          </Link>
+        </Button>
+      )}
       {current && !over && <OpenInterview key={current.id} patient={patient} interview={current} />}
       {over && (
         <Button asChild>
@@ -66,17 +73,32 @@ export function InterviewPanel({ patient }: { patient: Patient }) {
             {t("interview.earlier")}
           </summary>
           <ul className="flex flex-col gap-2 text-sm">
-            {earlier.map((interview) => (
-              <li key={interview.id} className="wrap-anywhere">
-                {[warsawParts(interview.createdAt).date, interview.profileName, statusLabel(interview)].join(" · ")}
-              </li>
-            ))}
+            {earlier.map((interview) => {
+              const { date, time } = warsawParts(interview.createdAt);
+              return (
+                <li key={interview.id} className="wrap-anywhere">
+                  {[date, interview.profileName, statusLabel(interview)].join(" · ")}
+                  {interview.answerCount > 0 && (
+                    <Link
+                      to={answersPath(interview)}
+                      // The time tells apart two interviews of one day.
+                      aria-label={t("interview.answersOf", { date: `${date}, ${time}`, profile: interview.profileName })}
+                      className="flex min-h-11 w-fit items-center font-medium text-primary underline underline-offset-4"
+                    >
+                      {t("interview.answers")}
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </details>
       )}
     </div>
   );
 }
+
+const answersPath = (interview: InterviewSummary) => `/interviews/${interview.id}/report`;
 
 function OpenInterview({ patient, interview }: { patient: Patient; interview: InterviewSummary }) {
   const { t } = useTranslation();
