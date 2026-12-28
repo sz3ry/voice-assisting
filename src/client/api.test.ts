@@ -1,6 +1,13 @@
 import { afterEach, expect, mock, test } from "bun:test";
 import type { InterviewAnswers, InterviewStatus, Patient } from "../shared/contract";
-import { answersRefetchInterval, apiRequest, ApiRequestError, errorMessage, patientsRefetchInterval } from "./api";
+import {
+  answersRefetchInterval,
+  apiDownload,
+  apiRequest,
+  ApiRequestError,
+  errorMessage,
+  patientsRefetchInterval,
+} from "./api";
 import { apiError, fakeApi, json } from "./test-app";
 
 afterEach(() => mock.restore());
@@ -19,6 +26,35 @@ test("sends the body as JSON and returns the parsed answer", async () => {
 
   expect(await apiRequest<{ id: string }>("/api/patients", { method: "POST", body: { a: 1 } })).toEqual({ id: "1" });
   expect(calls).toEqual([{ method: "POST", path: "/api/patients", body: { a: 1 } }]);
+});
+
+test("sends a recording as it is, with its own type", async () => {
+  const audio = new Blob(["sound"], { type: "audio/webm;codecs=opus" });
+  const calls = fakeApi(() => json({ text: "Od wczoraj" }));
+  const fetching = globalThis.fetch as unknown as { mock: { calls: [string, RequestInit][] } };
+
+  expect(await apiRequest<{ text: string }>("/api/x", { method: "POST", body: audio })).toEqual({ text: "Od wczoraj" });
+  expect(calls[0]!.body).toBe(audio);
+  expect(fetching.mock.calls[0]![1].headers).toEqual({ "content-type": "audio/webm;codecs=opus" });
+});
+
+test("downloads a file unchanged", async () => {
+  const bytes = new Uint8Array([0xff, 0xfb, 0x00, 0x80]);
+  fakeApi(() => new Response(bytes, { headers: { "content-type": "audio/mpeg" } }));
+
+  const audio = await apiDownload("/api/audio");
+
+  expect(new Uint8Array(await audio.arrayBuffer())).toEqual(bytes);
+  expect(audio.type).toBe("audio/mpeg");
+});
+
+test("throws the error code of a refused download", async () => {
+  fakeApi(() => apiError("question_not_current", 409));
+  expect(await failureCode(apiDownload("/api/audio"))).toBe("question_not_current");
+
+  mock.restore();
+  fakeApi(() => Promise.reject(new TypeError("failed")));
+  expect(await failureCode(apiDownload("/api/audio"))).toBe("network_error");
 });
 
 test("returns nothing for an empty answer", async () => {
@@ -59,6 +95,14 @@ test.each([
   "invalid_interview_status",
   "payload_too_large",
   "network_error",
+  "interview_closed",
+  "interview_not_started",
+  "question_not_current",
+  "consent_outdated",
+  "transcript_changed",
+  "transcription_in_progress",
+  "transcription_failed",
+  "unsupported_audio",
 ])("has a Polish message for %s", (code) => {
   const message = errorMessage(new ApiRequestError(code));
 

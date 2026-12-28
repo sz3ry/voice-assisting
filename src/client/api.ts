@@ -18,33 +18,50 @@ export class ApiRequestError extends Error {
   }
 }
 
-export async function apiRequest<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  let response: Response;
-  let text: string;
+type RequestInput = { method?: string; body?: unknown };
+
+/** Reads the whole answer, whatever its status. A `Blob` is sent as it is, anything else as JSON. */
+async function send(path: string, { method, body }: RequestInput): Promise<{ response: Response; content: Blob }> {
+  const raw = body instanceof Blob;
   try {
-    response = await fetch(path, {
-      method: init.method,
-      headers: init.body === undefined ? undefined : { "content-type": "application/json" },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    const response = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { "content-type": raw ? body.type : "application/json" },
+      body: body === undefined || raw ? body : JSON.stringify(body),
     });
-    text = await response.text();
+    return { response, content: await response.blob() };
   } catch {
     throw new ApiRequestError("network_error");
   }
+}
 
-  if (response.status === 204) return undefined as T;
-
-  let body: unknown;
+async function readJson(content: Blob): Promise<unknown> {
   try {
-    body = JSON.parse(text);
+    return JSON.parse(await content.text());
   } catch {
     throw new ApiRequestError("unknown");
   }
-  if (!response.ok) {
-    const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
-    throw new ApiRequestError(typeof code === "string" ? code : "unknown");
-  }
+}
+
+function refusal(body: unknown): ApiRequestError {
+  const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
+  return new ApiRequestError(typeof code === "string" ? code : "unknown");
+}
+
+export async function apiRequest<T>(path: string, init: RequestInput = {}): Promise<T> {
+  const { response, content } = await send(path, init);
+  if (response.status === 204) return undefined as T;
+
+  const body = await readJson(content);
+  if (!response.ok) throw refusal(body);
   return body as T;
+}
+
+/** For an answer that is a file. Errors are the same as those of `apiRequest`. */
+export async function apiDownload(path: string): Promise<Blob> {
+  const { response, content } = await send(path, {});
+  if (!response.ok) throw refusal(await readJson(content));
+  return content;
 }
 
 const errorKeys = {
@@ -57,6 +74,14 @@ const errorKeys = {
   invalid_interview_status: "errors.invalid_interview_status",
   payload_too_large: "errors.payload_too_large",
   network_error: "errors.network_error",
+  interview_closed: "errors.interview_closed",
+  interview_not_started: "errors.interview_not_started",
+  question_not_current: "errors.question_not_current",
+  consent_outdated: "errors.consent_outdated",
+  transcript_changed: "errors.transcript_changed",
+  transcription_in_progress: "errors.transcription_in_progress",
+  transcription_failed: "errors.transcription_failed",
+  unsupported_audio: "errors.unsupported_audio",
 } as const;
 
 export function errorMessage(error: unknown): string {

@@ -48,3 +48,8 @@ test.each([
 ])("marks the navigation link of the current page on %s", (path, current) => {
   expect(currentLinks(render(path))).toEqual(current);
 });
+
+test("keeps the token of a patient's link out of the referrer sent to other sites", async () => {
+  const html = await Bun.file(new URL("./index.html", import.meta.url)).text();
+  expect(html).toContain('<meta name="referrer" content="same-origin" />');
+});

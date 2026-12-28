@@ -2,7 +2,7 @@
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { spyOn } from "bun:test";
+import { mock, spyOn } from "bun:test";
 import { createMemoryRouter, Outlet, RouterProvider, useLocation, useNavigate } from "react-router";
 import { createQueryClient } from "./api";
 import { routes } from "./app";
@@ -23,12 +23,27 @@ export function fakeApi(handler: (call: ApiCall) => Response | Promise<Response>
     const call = {
       method: init?.method ?? "GET",
       path,
-      body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+      // A recording is not JSON and is passed on as it is.
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : (init?.body ?? undefined),
     };
     calls.push(call);
     return handler(call);
   }) as typeof fetch);
   return calls;
+}
+
+/** Sets the microphone of the browser. "missing" is a page opened over plain HTTP, which has no `mediaDevices`. */
+export function fakeMicrophone(state: "granted" | "refused" | "missing") {
+  const stopTrack = mock(() => {});
+  const getUserMedia = mock(async (_constraints: MediaStreamConstraints) => {
+    if (state === "refused") throw new DOMException("denied", "NotAllowedError");
+    return { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
+  });
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: state === "missing" ? undefined : { getUserMedia },
+  });
+  return { getUserMedia, stopTrack };
 }
 
 function WithTestControls() {

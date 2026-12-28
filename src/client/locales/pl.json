@@ -72,7 +72,15 @@
     "profile_name_taken": "Profil o tej nazwie już istnieje",
     "active_interview_exists": "Ten pacjent ma już aktywny wywiad",
     "invalid_interview_status": "Stan wywiadu nie pozwala teraz na tę operację.",
-    "payload_too_large": "Danych jest zbyt dużo. Skróć treści i spróbuj ponownie."
+    "payload_too_large": "Danych jest zbyt dużo. Skróć treści i spróbuj ponownie.",
+    "interview_closed": "Ten wywiad jest już zamknięty. Odśwież stronę.",
+    "interview_not_started": "Ten wywiad nie został jeszcze rozpoczęty. Odśwież stronę.",
+    "question_not_current": "To pytanie nie jest już aktualne. Odśwież stronę, żeby przejść dalej.",
+    "consent_outdated": "Treść zgody została zmieniona. Odśwież stronę i przeczytaj ją ponownie.",
+    "transcript_changed": "Odpowiedź nie została zapisana. Nagraj ją ponownie.",
+    "transcription_in_progress": "Poprzednie nagranie jest jeszcze przetwarzane. Poczekaj chwilę i spróbuj ponownie.",
+    "transcription_failed": "Nie udało się zamienić nagrania na tekst. Spróbuj ponownie.",
+    "unsupported_audio": "Nagranie z tej przeglądarki nie jest obsługiwane. Otwórz link w innej przeglądarce."
   },
   "validation": {
     "tooLong_one": "Najwyżej {{count}} znak",
@@ -144,5 +152,25 @@
     "switchTitle": "Zmienić profil?",
     "switchDescription": "Zmiany w pytaniach zostaną utracone.",
     "switchConfirm": "Zmień profil"
+  },
+  "patient": {
+    "title": "Wywiad przed wizytą",
+    "intro": "Usłyszysz kolejne pytania i odpowiesz na nie głosem. Odpowiedzi trafią do placówki przed wizytą.",
+    "emergency": "To nie jest pomoc w nagłych przypadkach. W razie zagrożenia życia lub zdrowia zadzwoń pod numer 112.",
+    "consent": "Zgadzam się na nagranie odpowiedzi, zamianę ich na tekst przez zewnętrzną usługę i przekazanie tekstu placówce. Nagranie nie jest przechowywane w tej aplikacji.",
+    "start": "Rozpocznij",
+    "continue": "Kontynuuj",
+    "return": "Możesz dokończyć rozpoczęty wywiad.",
+    "progress": "Pytanie {{number}} z maks. {{total}}",
+    "replay": "Odsłuchaj pytanie",
+    "noMicrophone": "Mikrofon jest niedostępny. Wpisz odpowiedź albo zezwól na mikrofon w ustawieniach przeglądarki.",
+    "answer": "Twoja odpowiedź",
+    "next": "Dalej",
+    "closing": {
+      "completed": "Dziękujemy. Odpowiedzi zostały przekazane.",
+      "expired": "Ten link wygasł. Poproś placówkę o nowy.",
+      "cancelled": "Ten wywiad został anulowany. Skontaktuj się z placówką.",
+      "unknown": "Ten link jest nieprawidłowy. Sprawdź, czy został skopiowany w całości."
+    }
   }
 }
