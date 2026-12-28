@@ -25,6 +25,7 @@ export function StartScreen({
   const start = useStartInterview(token);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   // `busy` arrives with the next render, too late to stop a double tap.
   const tapped = useRef(false);
 
@@ -35,9 +36,11 @@ export function StartScreen({
     player.unlock();
     const microphone = requestMicrophone();
     setBusy(true);
+    setAsking(true);
     start.reset();
 
     onMicrophone(await microphone);
+    setAsking(false);
     // The error is shown from `start.error`.
     if (!started) await start.mutateAsync().catch(() => {});
     tapped.current = false;
@@ -65,6 +68,10 @@ export function StartScreen({
           {errorMessage(start.error)}
         </p>
       )}
+      {/* Always present: a live region added together with its text is not announced. */}
+      <p role="status" className="empty:sr-only">
+        {asking ? t("patient.allowMicrophone") : ""}
+      </p>
       <Button disabled={busy || !(started || consent)} onClick={begin}>
         {t(started ? "patient.continue" : "patient.start")}
       </Button>

@@ -41,6 +41,7 @@ function Interview({ token }: { token: string }) {
         questionCount={interview.questionCount}
         microphone={microphone}
         player={player}
+        onMicrophoneLost={() => setMicrophone("unavailable")}
       />
     );
   }

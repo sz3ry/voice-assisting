@@ -2,91 +2,29 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { PublicInterview } from "../../shared/contract";
-import { type ApiCall, apiError, fakeApi, fakeMicrophone, json, renderApp } from "../test-app";
+import { apiError, fakeApi, json, renderApp } from "../test-app";
+import {
+  API,
+  at,
+  button,
+  field,
+  heading,
+  NETWORK_ERROR,
+  NO_MICROPHONE,
+  openLink,
+  openQuestion,
+  plays,
+  posts,
+  reads,
+  ready,
+} from "../test-interview";
 
 afterEach(() => {
   cleanup();
   mock.restore();
 });
 
-const API = "/api/public/interviews/secret";
-const NO_MICROPHONE =
-  "Mikrofon jest niedostępny. Wpisz odpowiedź albo zezwól na mikrofon w ustawieniach przeglądarki.";
-const NETWORK_ERROR = "Brak połączenia z serwerem. Spróbuj ponownie.";
-
-const ready: PublicInterview = { status: "ready", questionCount: 3 };
-const at = (number: number): PublicInterview => ({
-  status: "in_progress",
-  questionCount: 3,
-  question: { id: `q${number}`, number, text: `Treść pytania ${number}?`, failedAttempts: 0 },
-});
-
-type Answer = () => Response | Promise<Response>;
-
-/**
- * Opens the link. `server.state` is what the server answers; a test may change it or replace an answer.
- * `firstRead` replaces the answer that the page opens with.
- */
-function openLink(
-  state: PublicInterview,
-  microphone: "granted" | "refused" | "missing" = "granted",
-  firstRead?: Answer,
-) {
-  /** What happened, in order: played sources, the microphone prompt and every request except reading the state. */
-  const events: string[] = [];
-  const server = {
-    state,
-    read: firstRead ?? ((() => json(server.state)) as Answer),
-    start: (() => json((server.state = at(1)))) as Answer,
-    save: (() => {
-      const { state } = server;
-      const next = state.status === "in_progress" ? state.question.number + 1 : 0;
-      return json((server.state = next <= 3 ? at(next) : { status: "completed" }));
-    }) as Answer,
-    audio: ((_id: string) => new Response("mp3")) as (id: string) => Response | Promise<Response>,
-    play: async () => {},
-  };
-
-  const { getUserMedia } = fakeMicrophone(microphone);
-  const ask = getUserMedia.getMockImplementation()!;
-  getUserMedia.mockImplementation((constraints) => {
-    events.push("microphone");
-    return ask(constraints);
-  });
-
-  spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
-    events.push(this.src.startsWith("data:") ? "unlock" : `play ${this.src}`);
-    return server.play();
-  });
-  const pause = spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
-  let urls = 0;
-  spyOn(URL, "createObjectURL").mockImplementation(() => `blob:${++urls}`);
-  const revoke = spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
-
-  const calls = fakeApi((call) => {
-    if (call.path === API) return server.read();
-    events.push(`${call.method} ${call.path.slice(API.length)}`);
-    if (call.path.endsWith("/audio")) return server.audio(call.path.split("/").at(-2)!);
-    return call.path.endsWith("/start") ? server.start() : server.save();
-  });
-  const user = renderApp("/i/secret");
-  return { calls, events, pause, revoke, server, user };
-}
-
-const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
-const field = () => screen.getByLabelText<HTMLTextAreaElement>("Twoja odpowiedź");
-const heading = (name: string) => screen.findByRole("heading", { name });
-const posts = (calls: ApiCall[]) => calls.filter(({ method }) => method === "POST");
-const reads = (calls: ApiCall[]) => calls.filter(({ path }) => path === API);
-const plays = (events: string[]) => events.filter((event) => event.startsWith("play"));
-
-/** Continues a started interview and waits for its question. */
-async function openQuestion(number = 1, microphone?: "granted" | "refused" | "missing") {
-  const page = openLink(at(number), microphone);
-  await page.user.click(await screen.findByRole("button", { name: "Kontynuuj" }));
-  await heading(`Treść pytania ${number}?`);
-  return page;
-}
+const PROMPT_HINT = "Zezwól na mikrofon albo odmów, aby przejść dalej.";
 
 test("starts only with consent: unlocks the sound, asks for the microphone, then sends the start once", async () => {
   const { calls, events, user } = openLink(ready);
@@ -175,6 +113,34 @@ test("shows that the link was closed before the start", async () => {
   await heading("Ten wywiad został anulowany. Skontaktuj się z placówką.");
 });
 
+test("explains what to do while the microphone prompt waits for an answer", async () => {
+  const prompt = Promise.withResolvers<void>();
+  const page = openLink(ready);
+  page.server.prompt = () => prompt.promise;
+  await page.user.click(await screen.findByRole("checkbox"));
+  expect(screen.queryByText(PROMPT_HINT)).toBeNull();
+  await page.user.click(button("Rozpocznij"));
+  expect(screen.getByRole("status").textContent).toBe(PROMPT_HINT);
+
+  const start = Promise.withResolvers<Response>();
+  page.server.start = () => start.promise;
+  prompt.resolve();
+  await waitFor(() => expect(posts(page.calls)).toHaveLength(1));
+  expect(screen.queryByText(PROMPT_HINT)).toBeNull();
+});
+
+test("shows that the question is being downloaded", async () => {
+  const audio = Promise.withResolvers<Response>();
+  const page = openLink(at(1));
+  page.server.audio = () => audio.promise;
+  await page.user.click(await screen.findByRole("button", { name: "Kontynuuj" }));
+  await heading("Treść pytania 1?");
+  expect(button("Odsłuchaj pytanie").getAttribute("aria-busy")).toBe("true");
+
+  audio.resolve(new Response("mp3"));
+  await waitFor(() => expect(button("Odsłuchaj pytanie").getAttribute("aria-busy")).toBe("false"));
+});
+
 test("continues a started interview without asking for consent again", async () => {
   const { calls, events, user } = openLink(at(2));
 
@@ -192,7 +158,7 @@ test("continues a started interview without asking for consent again", async () 
 });
 
 test("plays the question once by itself and again on request", async () => {
-  const { events, user } = await openQuestion();
+  const { events, user } = await openQuestion(1, "refused");
   await waitFor(() => expect(plays(events)).toEqual(["play blob:1"]));
 
   await user.type(field(), "Od wczoraj");
@@ -204,9 +170,13 @@ test("plays the question once by itself and again on request", async () => {
 });
 
 test("stays usable when the browser refuses to play", async () => {
-  const { events, server, user } = await openQuestion();
+  const { events, server, user } = openLink(at(1));
   server.play = () => Promise.reject(new DOMException("no", "NotAllowedError"));
+  await user.click(await screen.findByRole("button", { name: "Kontynuuj" }));
+  await heading("Treść pytania 1?");
   await waitFor(() => expect(plays(events)).toHaveLength(1));
+  // Give a wrongly reported refusal the time to appear.
+  await act(() => Bun.sleep(5));
   expect(screen.queryByRole("alert")).toBeNull();
 
   await user.click(button("Odsłuchaj pytanie"));
@@ -219,7 +189,7 @@ test("stays usable when the browser refuses to play", async () => {
 });
 
 test("downloads the question again on request after a failed download", async () => {
-  const page = openLink(at(1));
+  const page = openLink(at(1), "refused");
   page.server.audio = () => Promise.reject(new TypeError("offline"));
   await page.user.click(await screen.findByRole("button", { name: "Kontynuuj" }));
   await heading("Treść pytania 1?");
@@ -235,7 +205,7 @@ test("downloads the question again on request after a failed download", async ()
 });
 
 test("sends the typed answer once and moves to the next question", async () => {
-  const { calls, events, revoke, server, user } = await openQuestion(1, "refused");
+  const { calls, clock, events, revoke, server, user } = await openQuestion(1, "refused");
   expect(screen.getByText(NO_MICROPHONE)).toBeDefined();
   await waitFor(() => expect(plays(events)).toHaveLength(1));
   expect(button("Dalej").disabled).toBe(true);
@@ -247,6 +217,7 @@ test("sends the typed answer once and moves to the next question", async () => {
   const waiting = Promise.withResolvers<void>();
   server.save = () => waiting.promise.then(save);
   await user.type(field(), "Od wczoraj ");
+  clock.advance(1);
   fireEvent.click(button("Dalej"));
   fireEvent.click(button("Dalej"));
   await waitFor(() => expect(button("Dalej").disabled).toBe(true));
@@ -267,7 +238,7 @@ test("sends the typed answer once and moves to the next question", async () => {
 
 test("does not play a question that arrives after its answer", async () => {
   const late = Promise.withResolvers<Response>();
-  const page = openLink(at(1));
+  const page = openLink(at(1), "refused");
   page.server.audio = (id) => (id === "q1" ? late.promise : new Response("mp3"));
   await page.user.click(await screen.findByRole("button", { name: "Kontynuuj" }));
   await page.user.type(await screen.findByLabelText("Twoja odpowiedź"), "Tak");
@@ -283,7 +254,7 @@ test("does not play a question that arrives after its answer", async () => {
 });
 
 test("stops the question and frees its audio when the patient leaves", async () => {
-  const { events, pause, revoke } = await openQuestion();
+  const { events, pause, revoke } = await openQuestion(1, "refused");
   await waitFor(() => expect(plays(events)).toHaveLength(1));
   pause.mockClear();
 
@@ -294,7 +265,7 @@ test("stops the question and frees its audio when the patient leaves", async () 
 });
 
 test("keeps the typed text after a failed send", async () => {
-  const { calls, server, user } = await openQuestion();
+  const { calls, server, user } = await openQuestion(1, "refused");
   const save = server.save;
   server.save = () => Promise.reject(new TypeError("offline"));
   await user.type(field(), "Od wczoraj");
@@ -311,7 +282,7 @@ test("keeps the typed text after a failed send", async () => {
 });
 
 test("refuses a typed answer that is too long and accepts the longest one", async () => {
-  const { calls } = await openQuestion();
+  const { calls } = await openQuestion(1, "refused");
 
   fireEvent.change(field(), { target: { value: "a".repeat(5001) } });
   expect(screen.getByText("Najwyżej 5000 znaków")).toBeDefined();
@@ -331,7 +302,7 @@ test.each<[string, PublicInterview, string]>([
   ["question_not_current", at(3), "Treść pytania 3?"],
   ["interview_closed", { status: "expired" }, "Ten link wygasł. Poproś placówkę o nowy."],
 ])("follows the server after %s, for an answer and for the audio", async (code, state, shown) => {
-  const answering = await openQuestion();
+  const answering = await openQuestion(1, "refused");
   await waitFor(() => expect(plays(answering.events)).toHaveLength(1));
   answering.server.state = state;
   answering.server.save = () => apiError(code, 409);
@@ -354,7 +325,7 @@ test.each<[string, PublicInterview, string]>([
 });
 
 test("goes back to the consent when the server says that nothing has started", async () => {
-  const { server, user } = await openQuestion();
+  const { server, user } = await openQuestion(1, "refused");
   server.state = ready;
   server.save = () => apiError("interview_not_started", 409);
   await user.type(field(), "Tak");
@@ -364,7 +335,7 @@ test("goes back to the consent when the server says that nothing has started", a
 });
 
 test("says that the link does not work once the interview was deleted", async () => {
-  const { server, user } = await openQuestion();
+  const { server, user } = await openQuestion(1, "refused");
   server.read = server.save = () => apiError("not_found", 404);
   await user.type(field(), "Tak");
   await user.click(button("Dalej"));
@@ -374,7 +345,7 @@ test("says that the link does not work once the interview was deleted", async ()
 
 test("keeps the newer state when an older reading of it arrives later", async () => {
   const older = Promise.withResolvers<Response>();
-  const page = openLink(at(1));
+  const page = openLink(at(1), "refused");
   page.server.audio = (id) => (id === "q1" ? apiError("question_not_current", 409) : new Response("mp3"));
   const next = await screen.findByRole("button", { name: "Kontynuuj" });
   page.server.read = () => older.promise;
@@ -391,7 +362,7 @@ test("keeps the newer state when an older reading of it arrives later", async ()
 });
 
 test("thanks after the last answer and announces it", async () => {
-  const { events, pause, user } = await openQuestion(3);
+  const { events, pause, user } = await openQuestion(3, "refused");
   await waitFor(() => expect(plays(events)).toHaveLength(1));
   await user.type(field(), "Nie");
   pause.mockClear();

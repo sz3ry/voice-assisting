@@ -1,14 +1,32 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+const DOUBLE_TAP_MS = 500;
 
 /** The frame of every patient screen: large text and buttons, and no way into the operator's pages. */
 export function PatientShell({ children }: { children?: ReactNode }) {
   const { t } = useTranslation();
+  const lastTap = useRef(-Infinity);
+
+  // One button often gives way to another in the same place, which would get the second tap of a double one.
+  const dropDoubleTap = (event: MouseEvent) => {
+    if (!(event.target as Element).closest("button")) return;
+    const now = performance.now();
+    if (now - lastTap.current < DOUBLE_TAP_MS) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    lastTap.current = now;
+  };
 
   return (
-    <main className="mx-auto flex w-full max-w-[480px] flex-col gap-6 pt-[calc(env(safe-area-inset-top)+1.5rem)] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pl-[max(1.25rem,env(safe-area-inset-left))] text-lg **:data-[slot=button]:h-14 **:data-[slot=button]:text-lg">
+    <main
+      onClickCapture={dropDoubleTap}
+      className="mx-auto flex w-full max-w-[480px] flex-col gap-6 pt-[calc(env(safe-area-inset-top)+1.5rem)] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pl-[max(1.25rem,env(safe-area-inset-left))] text-lg **:data-[slot=button]:h-14 **:data-[slot=button]:text-lg"
+    >
       <h1 className="font-semibold text-primary">{t("patient.title")}</h1>
       {children}
     </main>
@@ -28,6 +46,18 @@ export function ScreenHeading({ children }: { children: ReactNode }) {
     >
       {children}
     </h2>
+  );
+}
+
+/** A message that takes the focus: it stands where a button was, and a screen reader goes on from here. */
+export function FocusedMessage({ className, children }: { className?: string; children: ReactNode }) {
+  const message = useRef<HTMLParagraphElement>(null);
+  useEffect(() => message.current?.focus(), []);
+
+  return (
+    <p ref={message} tabIndex={-1} className={cn("outline-none", className)}>
+      {children}
+    </p>
   );
 }
 

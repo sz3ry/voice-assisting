@@ -32,12 +32,27 @@ The health check is at `GET /api/health`.
 3. The server prepares the voice for every question. When the card says `Link gotowy`, tap
    `Kopiuj link` and send the link to the patient. It works for 7 days.
 4. `Anuluj wywiad` turns the link off. A failed preparation can be retried.
+5. Accepted answers appear under `Odpowiedzi` on the patient's card while the interview goes on.
 
 Creating an interview calls ElevenLabs for every question and uses paid API credit. A retry pays
 only for the audio that is still missing.
 
-The page behind the link does not exist yet. `PUBLIC_BASE_URL` sets the address the link starts with.
-Browsers allow copying only on `https` or `localhost`; elsewhere the link is shown to copy by hand.
+`PUBLIC_BASE_URL` sets the address the link starts with. Browsers allow copying only on `https` or
+`localhost`; elsewhere the link is shown to copy by hand.
+
+## Patient flow
+
+The link opens the interview without a login. After the consent the patient hears each question,
+records an answer of up to 3 minutes, checks its text and accepts it or records again. Typing is
+offered after two failed attempts, or at once without a microphone. Every recording that is sent is
+transcribed by ElevenLabs and uses paid API credit. It is kept in memory only, never on disk.
+
+Browsers give access to the microphone only on `https` or `localhost`. On any other address the
+patient can only type. A phone therefore needs an HTTPS tunnel to this service.
+
+> **Warning:** a tunnel exposes the whole service, including the operator API, which has no login:
+> anyone who knows the address can read and delete all data. Use only invented data, and close the
+> tunnel after the trial.
 
 ## Checks
 
