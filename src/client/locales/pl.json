@@ -42,6 +42,9 @@
     "moveUp": "Przesuń pytanie {{number}} w górę",
     "moveDown": "Przesuń pytanie {{number}} w dół",
     "remove": "Usuń pytanie {{number}}",
+    "removeTitle": "Usunąć pytanie {{number}}?",
+    "removeDescription": "Treść pytania zostanie utracona.",
+    "removeConfirm": "Usuń pytanie",
     "limit_one": "Limit: {{count}} pytanie",
     "limit_few": "Limit: {{count}} pytania",
     "limit_many": "Limit: {{count}} pytań",
@@ -50,7 +53,14 @@
   "common": {
     "loading": "Wczytywanie…",
     "retry": "Spróbuj ponownie",
-    "cancel": "Anuluj"
+    "cancel": "Anuluj",
+    "refreshFailed": "Nie udało się odświeżyć listy. Dane mogą być nieaktualne."
+  },
+  "leave": {
+    "title": "Porzucić zmiany?",
+    "description": "Niezapisane zmiany w pytaniach zostaną utracone.",
+    "confirm": "Porzuć zmiany",
+    "keep": "Wróć do edycji"
   },
   "errors": {
     "unknown": "Coś poszło nie tak. Spróbuj ponownie.",

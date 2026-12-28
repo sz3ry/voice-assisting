@@ -1,6 +1,6 @@
 /** Test helpers: the real routes over a faked `fetch`. Import only from tests. */
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { spyOn } from "bun:test";
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from "react-router";
@@ -56,4 +56,13 @@ export function renderWithRouter(paths: string | string[], client: QueryClient =
     </QueryClientProvider>,
   );
   return { user, router };
+}
+
+/** Repeats every query and waits until the page has rendered the outcome. */
+export async function refetchAll(client: QueryClient) {
+  await act(async () => {
+    await client.refetchQueries();
+    // The query client tells its observers in a later task.
+    await Bun.sleep(5);
+  });
 }

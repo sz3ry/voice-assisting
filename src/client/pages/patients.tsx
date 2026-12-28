@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { errorMessage, useDeletePatient, usePatients } from "@/api";
 import { AppShell } from "@/components/app-shell";
 import { ConfirmButton } from "@/components/confirm-button";
-import { EmptyState, PendingState } from "@/components/empty-state";
+import { EmptyState, PendingState, RefreshNotice } from "@/components/empty-state";
 import { InterviewPanel } from "@/components/interview-panel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -28,6 +28,7 @@ export function PatientsPage() {
           {t("patients.add")}
         </Link>
       </Button>
+      {patients.data && <RefreshNotice query={patients} />}
       {!patients.data ? (
         <PendingState query={patients} />
       ) : patients.data.length === 0 ? (

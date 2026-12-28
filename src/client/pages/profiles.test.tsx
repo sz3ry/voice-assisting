@@ -2,7 +2,8 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 import type { Profile } from "../../shared/contract";
-import { apiError, fakeApi, json, renderApp } from "../test-app";
+import { createQueryClient } from "../api";
+import { apiError, fakeApi, json, refetchAll, renderApp, renderWithRouter } from "../test-app";
 
 afterEach(() => {
   cleanup();
@@ -67,4 +68,19 @@ test("asks before deleting a profile, naming it", async () => {
 
   await screen.findByText("Nie ma jeszcze profili");
   expect(calls[1]).toMatchObject({ method: "DELETE", path: "/api/profiles/a" });
+});
+
+test("keeps the list and shows a notice when a refetch fails", async () => {
+  let failing = false;
+  fakeApi(() => (failing ? apiError("surprise", 500) : json({ profiles: [profile] })));
+  const client = createQueryClient();
+  renderWithRouter("/profiles", client);
+  await screen.findByText("Internista");
+
+  failing = true;
+  await refetchAll(client);
+
+  expect(screen.getByRole("alert").textContent).toBe("Nie udało się odświeżyć listy. Dane mogą być nieaktualne.");
+  expect(screen.getByRole("button", { name: "Spróbuj ponownie" })).toBeDefined();
+  expect(screen.getByText("Internista")).toBeDefined();
 });

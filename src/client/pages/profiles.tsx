@@ -1,10 +1,10 @@
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { errorMessage, useDeleteProfile, useProfiles } from "@/api";
 import { AppShell } from "@/components/app-shell";
 import { ConfirmButton } from "@/components/confirm-button";
-import { EmptyState, PendingState } from "@/components/empty-state";
+import { EmptyState, PendingState, RefreshNotice } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { Profile } from "../../shared/contract";
@@ -21,6 +21,7 @@ export function ProfilesPage() {
           {t("profiles.add")}
         </Link>
       </Button>
+      {profiles.data && <RefreshNotice query={profiles} />}
       {!profiles.data ? (
         <PendingState query={profiles} />
       ) : profiles.data.length === 0 ? (
@@ -43,13 +44,20 @@ function ProfileItem({ profile }: { profile: Profile }) {
 
   return (
     <li>
-      <Card className="gap-2 py-3">
+      <Card className="relative gap-2 py-3">
         <CardContent className="flex items-center gap-2 pr-2 pl-4">
-          <Link to={`/profiles/${profile.id}`} className="min-h-11 min-w-0 flex-1 rounded-md">
-            <span className="block font-medium wrap-anywhere">{name}</span>
-            <span className="block text-sm text-muted-foreground">
-              {t("questions.count", { count: profile.questions.length })}
+          {/* The link covers the whole card, and the delete button lies above it. */}
+          <Link
+            to={`/profiles/${profile.id}`}
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium wrap-anywhere">{name}</span>
+              <span className="block text-sm text-muted-foreground">
+                {t("questions.count", { count: profile.questions.length })}
+              </span>
             </span>
+            <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
           </Link>
           <ConfirmButton
             title={t("profiles.deleteTitle", { name })}
@@ -60,7 +68,7 @@ function ProfileItem({ profile }: { profile: Profile }) {
             <Button
               variant="ghost"
               size="icon"
-              className="text-destructive hover:text-destructive"
+              className="relative z-10 text-destructive hover:text-destructive"
               aria-label={t("profiles.delete", { name })}
               disabled={remove.isPending}
             >

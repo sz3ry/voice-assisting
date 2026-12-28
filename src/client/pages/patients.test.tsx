@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { Patient } from "../../shared/contract";
-import { apiError, fakeApi, json, renderApp } from "../test-app";
+import { createQueryClient } from "../api";
+import { apiError, fakeApi, json, refetchAll, renderApp, renderWithRouter } from "../test-app";
 
 afterEach(() => {
   cleanup();
@@ -48,7 +49,7 @@ test("lists patients with their birth date", async () => {
 
   await screen.findByText("Anna Nowak");
   const items = screen.getAllByRole("listitem").filter((item) => item.textContent?.includes("Nowak"));
-  expect(items.map((item) => item.querySelector("p")!.parentElement!.textContent).slice(0, 2)).toEqual([
+  expect(items.map((item) => item.querySelector("p")!.parentElement!.textContent)).toEqual([
     "Anna Nowak7.03.1980",
     "Jan Nowak",
   ]);
@@ -97,4 +98,36 @@ test("says why a patient could not be deleted", async () => {
     expect(screen.getByRole("alert").textContent).toBe("Brak połączenia z serwerem. Spróbuj ponownie."),
   );
   expect(screen.getByText("Anna Nowak")).toBeDefined();
+});
+
+test("keeps the list and shows one notice when refetches fail", async () => {
+  let failing = false;
+  fakeApi(() => (failing ? apiError("surprise", 500) : json({ patients: [patient] })));
+  const client = createQueryClient();
+  const { user } = renderWithRouter("/patients", client);
+  await screen.findByText("Anna Nowak");
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  failing = true;
+  for (let i = 0; i < 2; i++) {
+    await refetchAll(client);
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+      "Nie udało się odświeżyć listy. Dane mogą być nieaktualne.",
+    ]);
+    expect(screen.getByText("Anna Nowak")).toBeDefined();
+  }
+
+  failing = false;
+  await user.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(screen.queryByRole("button", { name: "Spróbuj ponownie" })).toBeNull();
+});
+
+test("shows a Polish page after a crash", async () => {
+  spyOn(console, "error").mockImplementation(() => {});
+  fakeApi(() => json({ patients: [{}] }));
+  renderApp("/patients");
+
+  expect(await screen.findByRole("heading", { name: "Wywiad przed wizytą" })).toBeDefined();
+  expect(screen.getByText("Coś poszło nie tak. Spróbuj ponownie.")).toBeDefined();
 });
