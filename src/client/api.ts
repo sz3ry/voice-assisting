@@ -85,6 +85,10 @@ export async function apiDownload(path: string): Promise<Blob> {
   return content;
 }
 
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.code === "not_found";
+}
+
 const errorKeys = {
   invalid_json: "errors.invalid_json",
   invalid_request: "errors.invalid_request",
@@ -170,7 +174,8 @@ export function useAnswers(id: string) {
   return useQuery({
     queryKey: ["interviews", id, "answers"],
     queryFn: () => apiRequest<InterviewAnswers>(`/api/interviews/${id}/answers`),
-    refetchInterval: ({ state }) => answersRefetchInterval(state.data),
+    // An interview that is gone does not come back; any other failure may pass.
+    refetchInterval: ({ state }) => !isNotFound(state.error) && answersRefetchInterval(state.data),
   });
 }
 

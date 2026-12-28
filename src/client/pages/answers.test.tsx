@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, screen } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { InterviewAnswers, InterviewStatus } from "../../shared/contract";
 import { createQueryClient } from "../api";
@@ -123,7 +123,7 @@ test("keeps the answers and says so when a refetch fails", async () => {
   await refetchAll(client);
 
   expect(screen.getByText("Anna Nowak")).toBeDefined();
-  expect(screen.getByRole("alert")).toBeDefined();
+  expect(screen.getByRole("alert").textContent).toBe("Nie udało się odświeżyć danych. Mogą być nieaktualne.");
 });
 
 /** Holds back the 10 s timers, so that a test decides when they fire. */
@@ -155,5 +155,28 @@ test("refetches every 10 s until the interview is over", async () => {
 
   await screen.findByText("Ukończony");
   expect(calls).toHaveLength(2);
+  expect(timers.size).toBe(0);
+});
+
+test("goes on refetching after a network error and stops once the interview is gone", async () => {
+  const timers = holdPolling();
+  const tick = () => act(async () => [...timers.values()].forEach((run) => run()));
+  let reply = () => Promise.resolve(json(answers()));
+  const calls = fakeApi(() => reply());
+  renderApp("/interviews/i1/report");
+  await screen.findByText("Anna Nowak");
+
+  reply = () => Promise.reject(new TypeError("offline"));
+  await tick();
+  await screen.findByRole("alert");
+  expect(timers.size).toBe(1);
+  await tick();
+  await waitFor(() => expect(calls).toHaveLength(3));
+  expect(timers.size).toBe(1);
+
+  reply = () => Promise.resolve(apiError("not_found", 404));
+  await tick();
+  await screen.findByText("Nie ma takiego wywiadu");
+  expect(calls).toHaveLength(4);
   expect(timers.size).toBe(0);
 });

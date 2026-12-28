@@ -54,7 +54,7 @@
     "loading": "Wczytywanie…",
     "retry": "Spróbuj ponownie",
     "cancel": "Anuluj",
-    "refreshFailed": "Nie udało się odświeżyć listy. Dane mogą być nieaktualne."
+    "refreshFailed": "Nie udało się odświeżyć danych. Mogą być nieaktualne."
   },
   "leave": {
     "title": "Porzucić zmiany?",

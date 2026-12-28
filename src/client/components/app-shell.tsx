@@ -1,14 +1,17 @@
 import { ClipboardList, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { NavLink } from "react-router";
+import { Link, useLocation } from "react-router";
 import { cn } from "@/lib/utils";
 
 export function AppShell({ title, children }: { title: string; children?: ReactNode }) {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
+  const isWithin = (section: string) => pathname === section || pathname.startsWith(`${section}/`);
   const items = [
-    { to: "/patients", label: t("navigation.patients"), Icon: Users },
-    { to: "/profiles", label: t("navigation.profiles"), Icon: ClipboardList },
+    // The interviews are reached from the patients and have no list of their own.
+    { to: "/patients", label: t("navigation.patients"), Icon: Users, active: ["/patients", "/interviews"].some(isWithin) },
+    { to: "/profiles", label: t("navigation.profiles"), Icon: ClipboardList, active: isWithin("/profiles") },
   ];
 
   return (
@@ -22,20 +25,19 @@ export function AppShell({ title, children }: { title: string; children?: ReactN
         className="fixed inset-x-0 bottom-0 border-t bg-card pb-[env(safe-area-inset-bottom)]"
       >
         <ul className="mx-auto flex h-(--navigation-height) max-w-[480px]">
-          {items.map(({ to, label, Icon }) => (
+          {items.map(({ to, label, Icon, active }) => (
             <li key={to} className="flex-1">
-              <NavLink
+              <Link
                 to={to}
-                className={({ isActive }) =>
-                  cn(
-                    "flex h-full flex-col items-center justify-center gap-1 text-sm",
-                    isActive ? "font-semibold text-primary" : "text-muted-foreground",
-                  )
-                }
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex h-full flex-col items-center justify-center gap-1 text-sm",
+                  active ? "font-semibold text-primary" : "text-muted-foreground",
+                )}
               >
                 <Icon aria-hidden="true" className="size-5" />
                 {label}
-              </NavLink>
+              </Link>
             </li>
           ))}
         </ul>

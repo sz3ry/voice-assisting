@@ -37,7 +37,7 @@ export function PendingState({ query }: { query: Query }) {
   );
 }
 
-/** For a list that stays on the page although its last refetch failed. */
+/** For data that stays on the page although its last refetch failed. */
 export function RefreshNotice({ query }: { query: Query }) {
   const { t } = useTranslation();
   if (!query.isError) return null;

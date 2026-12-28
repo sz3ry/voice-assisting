@@ -80,7 +80,7 @@ test("keeps the list and shows a notice when a refetch fails", async () => {
   failing = true;
   await refetchAll(client);
 
-  expect(screen.getByRole("alert").textContent).toBe("Nie udało się odświeżyć listy. Dane mogą być nieaktualne.");
+  expect(screen.getByRole("alert").textContent).toBe("Nie udało się odświeżyć danych. Mogą być nieaktualne.");
   expect(screen.getByRole("button", { name: "Spróbuj ponownie" })).toBeDefined();
   expect(screen.getByText("Internista")).toBeDefined();
 });

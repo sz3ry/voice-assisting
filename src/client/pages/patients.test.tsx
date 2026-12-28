@@ -112,7 +112,7 @@ test("keeps the list and shows one notice when refetches fail", async () => {
   for (let i = 0; i < 2; i++) {
     await refetchAll(client);
     expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
-      "Nie udało się odświeżyć listy. Dane mogą być nieaktualne.",
+      "Nie udało się odświeżyć danych. Mogą być nieaktualne.",
     ]);
     expect(screen.getByText("Anna Nowak")).toBeDefined();
   }

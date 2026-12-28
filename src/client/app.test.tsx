@@ -42,6 +42,7 @@ test("renders the not found page for an unknown path", () => {
 test.each([
   ["/patients", ["/patients"]],
   ["/patients/new", ["/patients"]],
+  ["/interviews/some-id/report", ["/patients"]],
   ["/profiles", ["/profiles"]],
   ["/profiles/new", ["/profiles"]],
   ["/nope", []],

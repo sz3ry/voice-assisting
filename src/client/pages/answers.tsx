@@ -1,7 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
-import { ApiRequestError, useAnswers } from "@/api";
+import { isNotFound, useAnswers } from "@/api";
 import { AppShell } from "@/components/app-shell";
 import { EmptyState, PendingState, RefreshNotice } from "@/components/empty-state";
 import { useStatusLabel } from "@/components/interview-panel";
@@ -15,7 +15,7 @@ export function AnswersPage() {
   const { interviewId } = useParams();
   const answers = useAnswers(interviewId!);
   // Also after a successful load: the patient may have been deleted since, so the old answers must go.
-  const missing = answers.error instanceof ApiRequestError && answers.error.code === "not_found";
+  const missing = isNotFound(answers.error);
 
   return (
     <AppShell title={t("answers.title")}>
