@@ -33,7 +33,7 @@ function answers(status: InterviewStatus = "in_progress"): InterviewAnswers {
 }
 
 async function openAnswers(data = answers()) {
-  const calls = fakeApi(() => json(data));
+  const calls = fakeApi(({ path }) => json(path === "/api/patients" ? { patients: [] } : data));
   const user = renderApp("/interviews/i1/report");
   await screen.findByText("Anna Nowak");
   return { calls, user };
