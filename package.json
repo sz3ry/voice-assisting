@@ -1,9 +1,12 @@
 {
   "name": "telemedi-voice",
-  "module": "index.ts",
+  "module": "src/index.ts",
   "type": "module",
   "private": true,
   "scripts": {
+    "dev": "bun --hot src/index.ts",
+    "start": "NODE_ENV=production bun src/index.ts",
+    "test": "bun test",
     "typecheck": "bun check"
   },
   "devDependencies": {
@@ -11,5 +14,9 @@
   },
   "peerDependencies": {
     "typescript": "^7"
+  },
+  "dependencies": {
+    "hono": "^5.0.6",
+    "zod": "^4.6.7"
   }
 }
