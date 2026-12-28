@@ -1,0 +1,24 @@
+{
+  "navigation": {
+    "label": "Nawigacja główna",
+    "patients": "Pacjenci",
+    "profiles": "Profile"
+  },
+  "patients": {
+    "title": "Pacjenci",
+    "empty": "Nie ma jeszcze pacjentów"
+  },
+  "profiles": {
+    "title": "Profile pytań",
+    "empty": "Nie ma jeszcze profili"
+  },
+  "notFound": {
+    "title": "Nie znaleziono strony"
+  },
+  "questions": {
+    "count_one": "{{count}} pytanie",
+    "count_few": "{{count}} pytania",
+    "count_many": "{{count}} pytań",
+    "count_other": "{{count}} pytania"
+  }
+}
