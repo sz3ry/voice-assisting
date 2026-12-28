@@ -1,4 +1,7 @@
 {
+  "app": {
+    "title": "Wywiad przed wizytą"
+  },
   "navigation": {
     "label": "Nawigacja główna",
     "patients": "Pacjenci",
