@@ -12,7 +12,7 @@ beforeEach(() => {
   db = openDatabase(":memory:");
   const app = createApp({ db });
   app.get("/api/slow", async (c) => {
-    await Bun.sleep(11_000);
+    await Bun.sleep(15_000);
     return c.json({ status: "ok" });
   });
   server = startServer({
@@ -60,7 +60,7 @@ test("keeps a connection open longer than the slowest provider call", () => {
 });
 
 // Bun's default idle timeout is 10 s.
-test("answers a request that takes 11 s", async () => {
+test("answers a request that takes 15 s", async () => {
   const response = await fetch(new URL("/api/slow", server.url));
   expect(response.status).toBe(200);
-}, 20_000);
+}, 25_000);
